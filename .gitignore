@@ -41,3 +41,10 @@ Doxygen.config
 typings
 include/cxl_benchmark/lmbench3
 /output
+
+# Local full-system inputs and interrupted downloads
+/*.img
+/vmlinux
+*:Zone.Identifier
+*.crdownload
+__pycache__/

@@ -6,6 +6,9 @@ SimCXL is a full-system, cycle-level simulator based on gem5 that provides compl
 
 CXL-DMSim has been integrated into this work.
 
+For the SimBricks adapter port that retains gem5 23.1, including build commands,
+two-node full-system examples and validation, see [SimBricks 23.1 integration](doc/simbricks-23.1.md).
+
 SimCXL currently supports CXL protocols as follows:
 - CXL.io: Supports both Classic and Ruby subsystems.
 - CXL.cache: Supports Ruby subsystem only.

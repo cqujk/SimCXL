@@ -1,0 +1,264 @@
+{
+  "date": "2026-11-25",
+  "gem5_version": "23.1.0.0",
+  "upstream_adapter_commit": "2c500a6a7527a1305e1a8e03f53ea11e90b71b73",
+  "simbricks_library_commit": "81ac152c278d2afbcda65d79295df1466cb041bc",
+  "baseline_commit": "c8f06eacdc8bcb9734985d4e2d8629d92c9fb28d",
+  "binary_sha256": "25778567ae7af406a4d9a5fa5a184a6d9442ec8c5120783cad92c4cbec503fcc",
+  "libsimbricks_a_sha256": "ada89f7ecfde0a69f5f1084777312a32eb83ff467215788371673b31f2f64865",
+  "build": {
+    "passed": true,
+    "target": "build/X86/gem5.opt",
+    "runtime_import_check": "output/validation/simbricks-port/build-check.log"
+  },
+  "tests": {
+    "ethernet": {
+      "passed": true,
+      "processes": 2,
+      "scenarios": 6,
+      "latencies_ps": [
+        1000,
+        500000
+      ],
+      "cases": [
+        "baseline",
+        "late-start",
+        "pause"
+      ],
+      "late_start_ms": 200,
+      "pause_ms": 200,
+      "exact_tick_and_payload_check": true,
+      "event_logs_identical_across_wall_time_variations": true,
+      "total_frames": 84,
+      "log": "output/validation/simbricks-port/ethernet.log",
+      "packet_lengths": [
+        64,
+        81,
+        98,
+        115,
+        132,
+        1514,
+        1536
+      ],
+      "payload_capacity_boundary_checked": true
+    },
+    "multi-ethernet": {
+      "passed": true,
+      "processes": 3,
+      "scenarios": 6,
+      "latencies_ps": [
+        1000,
+        500000
+      ],
+      "cases": [
+        "baseline",
+        "late-start",
+        "pause"
+      ],
+      "late_start_ms": 200,
+      "pause_ms": 200,
+      "exact_tick_and_payload_check": true,
+      "event_logs_identical_across_wall_time_variations": true,
+      "total_frames": 252,
+      "log": "output/validation/simbricks-port/multi-ethernet.log",
+      "packet_lengths": [
+        64,
+        81,
+        98,
+        115,
+        132,
+        1514,
+        1536
+      ],
+      "payload_capacity_boundary_checked": true
+    },
+    "memory": {
+      "basicmem_exit_code": 0,
+      "basicmem_shutdown": "sigint-after-verified-result",
+      "cause": "maximum number of loads reached",
+      "counts": {
+        "atomics": 0,
+        "reads": 10000,
+        "writes": 5502
+      },
+      "data_checked": "MemTest reference bytes",
+      "expected_loads": 10000,
+      "latency_ps": 500000,
+      "memory_size": 16777216,
+      "stop_tick": 775704000,
+      "synchronized": true,
+      "passed": true,
+      "log": "output/validation/simbricks-port/memory.log"
+    },
+    "cxl-asic": {
+      "passed": true,
+      "tick": 154394000,
+      "counts": {
+        "bridge_requests": 15434,
+        "bridge_responses": 15422,
+        "controller_requests": 15432,
+        "controller_responses": 15428,
+        "reads": 10000,
+        "writes": 5422
+      },
+      "baseline_identical": true,
+      "log": "output/validation/simbricks-port/cxl-asic.log"
+    },
+    "cxl-fpga": {
+      "passed": true,
+      "tick": 156074000,
+      "counts": {
+        "bridge_requests": 15602,
+        "bridge_responses": 15581,
+        "controller_requests": 15596,
+        "controller_responses": 15587,
+        "reads": 10000,
+        "writes": 5581
+      },
+      "baseline_identical": true,
+      "log": "output/validation/simbricks-port/cxl-fpga.log"
+    },
+    "cxl-single-full-system": {
+      "boot_cpu": "KVM",
+      "test_cpu": "TIMING",
+      "is_asic": true,
+      "cxl_size": "1GiB",
+      "cause": "m5_exit instruction encountered",
+      "tick": 10565671978681,
+      "exits": 2,
+      "switch_tick": 10405199201413,
+      "bridge_requests": 178532,
+      "bridge_responses": 178532,
+      "controller_requests": 174215,
+      "controller_responses": 174215,
+      "guest_pass_marker": true,
+      "final_index": 36864,
+      "expected_final_index": 36864,
+      "guest_cxl_driver_loaded": true,
+      "guest_cxl_node_present": true,
+      "passed": true,
+      "log": "output/validation/simbricks-port/fs-cxl-asic-final-driver.log"
+    },
+    "linux-pair-default": {
+      "passed": true,
+      "cpu": "KVM",
+      "synchronized": false,
+      "functional_only": true,
+      "returncodes": [
+        0,
+        0
+      ],
+      "strict_icmp_replies_per_node": 3,
+      "elapsed_seconds": 8.102,
+      "nodes": [
+        {
+          "node_id": "0",
+          "cause": "m5_exit instruction encountered",
+          "tick": 12787039738183,
+          "final_tick": 12937039738183,
+          "guest_ready": true,
+          "guest_arp_pass": true,
+          "guest_ping_pass": true,
+          "cxl_node_present": true,
+          "cxl_driver_loaded": true,
+          "cxl_smoke_requested": false,
+          "cxl_smoke_pass": false,
+          "cxl_final_index": null,
+          "nic_tx_packets": 10,
+          "nic_rx_packets": 10,
+          "nic_posted_interrupts": 33,
+          "cxl_functional_only": true,
+          "ready_barrier_completed": true,
+          "barrier_completed": true,
+          "passed": true
+        },
+        {
+          "node_id": "1",
+          "cause": "m5_exit instruction encountered",
+          "tick": 11096384134438,
+          "final_tick": 11966384134438,
+          "guest_ready": true,
+          "guest_arp_pass": true,
+          "guest_ping_pass": true,
+          "cxl_node_present": true,
+          "cxl_driver_loaded": true,
+          "cxl_smoke_requested": false,
+          "cxl_smoke_pass": false,
+          "cxl_final_index": null,
+          "nic_tx_packets": 5,
+          "nic_rx_packets": 5,
+          "nic_posted_interrupts": 18,
+          "cxl_functional_only": true,
+          "ready_barrier_completed": true,
+          "barrier_completed": true,
+          "passed": true
+        }
+      ],
+      "result": "output/validation/simbricks-port/fs-two-node-default/result.json"
+    },
+    "linux-pair-cxl-smoke": {
+      "passed": true,
+      "cpu": "KVM",
+      "synchronized": false,
+      "functional_only": true,
+      "returncodes": [
+        0,
+        0
+      ],
+      "strict_icmp_replies_per_node": 3,
+      "elapsed_seconds": 8.041,
+      "nodes": [
+        {
+          "node_id": "0",
+          "cause": "m5_exit instruction encountered",
+          "tick": 11244028201942,
+          "final_tick": 11444028201942,
+          "guest_ready": true,
+          "guest_arp_pass": true,
+          "guest_ping_pass": true,
+          "cxl_node_present": true,
+          "cxl_driver_loaded": true,
+          "cxl_smoke_requested": true,
+          "cxl_smoke_pass": true,
+          "cxl_final_index": 36864,
+          "nic_tx_packets": 7,
+          "nic_rx_packets": 7,
+          "nic_posted_interrupts": 24,
+          "cxl_functional_only": true,
+          "ready_barrier_completed": true,
+          "barrier_completed": true,
+          "passed": true
+        },
+        {
+          "node_id": "1",
+          "cause": "m5_exit instruction encountered",
+          "tick": 11269734351673,
+          "final_tick": 11439734351673,
+          "guest_ready": true,
+          "guest_arp_pass": true,
+          "guest_ping_pass": true,
+          "cxl_node_present": true,
+          "cxl_driver_loaded": true,
+          "cxl_smoke_requested": true,
+          "cxl_smoke_pass": true,
+          "cxl_final_index": 36864,
+          "nic_tx_packets": 7,
+          "nic_rx_packets": 7,
+          "nic_posted_interrupts": 24,
+          "cxl_functional_only": true,
+          "ready_barrier_completed": true,
+          "barrier_completed": true,
+          "passed": true
+        }
+      ],
+      "result": "output/validation/simbricks-port/fs-two-node/result.json"
+    }
+  },
+  "unverified": [
+    "PCIe runtime configuration/DMA/MSI/MSI-X",
+    "synchronized Linux full-system boot",
+    "checkpoint restore",
+    "three or more Linux full-system nodes",
+    "distributed CXL coherence"
+  ]
+}

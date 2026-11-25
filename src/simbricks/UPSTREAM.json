@@ -1,0 +1,191 @@
+{
+  "repo": "https://github.com/simbricks/gem5",
+  "commit": "2c500a6a7527a1305e1a8e03f53ea11e90b71b73",
+  "gem5_version": "23.1.0.0",
+  "files": [
+    {
+      "path": "src/simbricks/Kconfig",
+      "git_blob_sha": "1f68c9414708fe61e1f9460079beeacbf45d8b05",
+      "sha256": "058f74d4274a96128fc3adc89972859dad5636485244efa98add4d973a07f7c0",
+      "bytes": 1720,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/Kconfig"
+    },
+    {
+      "path": "src/simbricks/SConscript",
+      "git_blob_sha": "a11af089adf6eff183997e1353e7879af927233b",
+      "sha256": "ef37b9b7f0778dd0b03008627b8b3f2e51420e502e57340601332dd303f05813",
+      "bytes": 2863,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/SConscript"
+    },
+    {
+      "path": "src/simbricks/SConsopts",
+      "git_blob_sha": "d14a6f2108891101a335b81ccc50301acf26314c",
+      "sha256": "a931e8e56224e553378d96ff71188e2772720fa280c134615d77364b81d9c965",
+      "bytes": 2412,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/SConsopts"
+    },
+    {
+      "path": "src/simbricks/SimBricks.py",
+      "git_blob_sha": "5c0572f80cc6e3c4510e7311fa34ba79e6e332cb",
+      "sha256": "bf6714b418ea288ef126e54cefee9149dbad82b30ca5dce5a12632e96eff6e09",
+      "bytes": 4421,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/SimBricks.py"
+    },
+    {
+      "path": "src/simbricks/base.cc",
+      "git_blob_sha": "9d00bb83b4081d12d5d283ffbe88348bbe423cf4",
+      "sha256": "31d15e55ea862cb6f8c36f9e41d267630643015bb203dc609d5fd41097563037",
+      "bytes": 5725,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/base.cc"
+    },
+    {
+      "path": "src/simbricks/base.hh",
+      "git_blob_sha": "61108ccebabf4efb3e316abc74990b99c6938d19",
+      "sha256": "886511c434ffec30b7f32f939b185ec200b0da51a7687953d150f04e4f39dfff",
+      "bytes": 4831,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/base.hh"
+    },
+    {
+      "path": "src/simbricks/cur_tick.cc",
+      "git_blob_sha": "1cc2f6619879615c88727cc89b469a3332b1487a",
+      "sha256": "18227e50ea31b48284bbf509e66c18a4ecce9aa59e0229eee9f1f6feb1a9c60b",
+      "bytes": 304,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/cur_tick.cc"
+    },
+    {
+      "path": "src/simbricks/cur_tick.hh",
+      "git_blob_sha": "6e4a8c14e79a1322d91b14650fdf779002318bc4",
+      "sha256": "73ebc98f768c3ac47002859e070fdc888c9f988b55d5c29504a70590e2a7bc31",
+      "bytes": 2008,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/cur_tick.hh"
+    },
+    {
+      "path": "src/simbricks/ethernet.cc",
+      "git_blob_sha": "460430a7e573de2f08bb90dd74bd1884c5ddde58",
+      "sha256": "b2386c44c6904d921d724d4dfa5031bb009ac1ad494b4742c0379bcd804f18b5",
+      "bytes": 4101,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/ethernet.cc"
+    },
+    {
+      "path": "src/simbricks/ethernet.hh",
+      "git_blob_sha": "5279e6e785fe2a71fa90eb03e1f608b33fbf384d",
+      "sha256": "89be38a05ada56ca8fb2fcbc5c490fb691073e704c6e8e0fc67969b7493dab06",
+      "bytes": 2900,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/ethernet.hh"
+    },
+    {
+      "path": "src/simbricks/init_manager.cc",
+      "git_blob_sha": "58eb2f9fb6f851829ba7593639042129d5be8d9f",
+      "sha256": "8a8145183134a7a5033113ab0dcf74d14912bd15e0481ca97022c2ecc197de1c",
+      "bytes": 5247,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/init_manager.cc"
+    },
+    {
+      "path": "src/simbricks/init_manager.hh",
+      "git_blob_sha": "ad54abd37b7c969df54d86ecaa614944f7877c4c",
+      "sha256": "f798cbfd5762edb02913c9ff8296290aeacb1e0b62d84d32ac86a7e74ec16a10",
+      "bytes": 2549,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/init_manager.hh"
+    },
+    {
+      "path": "src/simbricks/mem.cc",
+      "git_blob_sha": "b395803c674a95621bb8edf5cbf8f01b00508ee7",
+      "sha256": "94483da7da3c6236a622bb4463a778a850fd34060b6d13ee6bc24a2a0c5ee5d4",
+      "bytes": 9593,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/mem.cc"
+    },
+    {
+      "path": "src/simbricks/mem.hh",
+      "git_blob_sha": "35b9622a053376160c4884a24d3a703b4d859d36",
+      "sha256": "40573fcb38172a6c43fbd3b985e0e2e523f34f34dd8f892c67de4116789cc20b",
+      "bytes": 3996,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/mem.hh"
+    },
+    {
+      "path": "src/simbricks/pci.cc",
+      "git_blob_sha": "f327f34ba8ba6d23a111104084f194354d501e9c",
+      "sha256": "306d25b0c39f46d3343fe2d1f9ac358e3001bce9d50b896997ec2af8d7ad651a",
+      "bytes": 20590,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/pci.cc"
+    },
+    {
+      "path": "src/simbricks/pci.hh",
+      "git_blob_sha": "6512cb5be257db98633ac6ca823146cf081fcbee",
+      "sha256": "7d66173d6426f8093c8a2caf713bc1ea4892af9ff3c3592a12b5cb67188c8888",
+      "bytes": 4779,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/pci.hh"
+    },
+    {
+      "path": "src/simbricks/pci_bar.cc",
+      "git_blob_sha": "166161aebb2473491669b310fb0340e16406142a",
+      "sha256": "2de18eb312647243ab0bfc8884a4d5a1c693e493fb62b85a863a352519b14c5b",
+      "bytes": 3392,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/pci_bar.cc"
+    },
+    {
+      "path": "src/simbricks/pci_bar.hh",
+      "git_blob_sha": "8647549f337242d5ba4658369bfa4f04d1cebabc",
+      "sha256": "8b040820e47f764d3f0211bd579cfdfb849ae056d1fb8aece491bfd1be503d7a",
+      "bytes": 2149,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/simbricks/pci_bar.hh"
+    },
+    {
+      "path": "src/dev/io_device.hh",
+      "git_blob_sha": "1cbb46372bc0e90fd95530a6c720a97581b9da37",
+      "sha256": "45cc94ea8503ca91d8d1431d06dab8c3e5114c66b63d31fcbb3d8c8f7f364226",
+      "bytes": 6127,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/dev/io_device.hh"
+    },
+    {
+      "path": "src/dev/io_device.cc",
+      "git_blob_sha": "18441e51e2a71e904b883840e2540dd1b34b4f55",
+      "sha256": "d29246664c7ae41f7eb77582b2cf102ff7355970793300238c1b8c0369bcfeb6",
+      "bytes": 3253,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/dev/io_device.cc"
+    },
+    {
+      "path": "src/dev/pci/device.hh",
+      "git_blob_sha": "9b5125a2eb464de8b1855382e2aef3ce1c63dd7a",
+      "sha256": "0fbacc7ad38c19ca5189fbb82291a93ae0592b76ab6b9554609883573a042593",
+      "bytes": 11763,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/dev/pci/device.hh"
+    },
+    {
+      "path": "src/dev/pci/device.cc",
+      "git_blob_sha": "448f911f16f0d21829938e5a8b74753820c64ac2",
+      "sha256": "6ba53b26bbb397da2db4e1e405f47ac3981346ed7179b7d93b32deca4d353fc0",
+      "bytes": 23661,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/dev/pci/device.cc"
+    },
+    {
+      "path": "src/dev/pci/pcireg.h",
+      "git_blob_sha": "54ab6868af27ee602f5d794cc0d67d8dea93699e",
+      "sha256": "aa70a6296f6890e51beb13f4b231b6338c369b443ab1a5e843f7a596ec125420",
+      "bytes": 15915,
+      "source_url": "https://github.com/simbricks/gem5/blob/2c500a6a7527a1305e1a8e03f53ea11e90b71b73/src/dev/pci/pcireg.h"
+    }
+  ],
+  "adaptations": {
+    "purpose": "Backport the required PCI support while retaining SimCXL pioPort and custom DMA implementation",
+    "base_sha256": {
+      "src/dev/io_device.hh": "3619ed60060782e0cd5efd5fa72a95c061ecfbf94d4dbc59d413f3441468691f",
+      "src/dev/io_device.cc": "2ddbde928e88d2d0e36f2d546df08b5975f84aa417997f0339afc0f702fb5ae7",
+      "src/dev/pci/device.hh": "7ecf2712626b3b8ca414e4d6837e03900f2a2157cecf8953d05e4120f903b24b",
+      "src/dev/pci/device.cc": "129cba1f768607ff76aca4065c27a1478ceb60162f67538c80ce4dbafb610760",
+      "src/dev/pci/pcireg.h": "c8e5ab8547ec20e52538cb2cf1cb17f54362deaca36af482b858e90a9ded47aa"
+    },
+    "documentation": "doc/simbricks-23.1.md",
+    "hash_scope": "files[].sha256 and git_blob_sha identify unmodified upstream inputs, not locally adapted outputs",
+    "local_fixes": [
+      "Correct poll descriptor scan and retry EINTR during adapter initialization",
+      "Handle current library peer termination and stop rescheduling a terminated interface",
+      "Require 1 ps/tick and reject causally late synchronized messages",
+      "Correct 64-bit BAR high-half shift and INTX enable state",
+      "Bounds-check PCI capability byte accesses and avoid unaligned typed loads/stores",
+      "Register deterministic Ethernet test SimObject in SConscript",
+      "Add PCI_CMD_INTXDIS (command bit 10) from the matching upstream PCI register header",
+      "Reject zero synchronization or polling intervals to avoid non-advancing event loops",
+      "Check Ethernet frame lengths against negotiated shared-memory queue entries before copying payloads"
+    ]
+  }
+}

@@ -44,6 +44,7 @@
 
 #include "dev/pci/device.hh"
 
+#include <cstring>
 #include <list>
 #include <string>
 #include <vector>
@@ -183,10 +184,12 @@ PciDevice::PciDevice(const PciDeviceParams &p)
         }
         msix_pba.resize(pba_size, tmp2);
     }
-    MSIX_TABLE_OFFSET = msixcap.mtab & 0xfffffffc;
+    MSIX_TABLE_BAR = msixcap.mtab & 0x7;
+    MSIX_TABLE_OFFSET = msixcap.mtab & 0xfffffff8;
     MSIX_TABLE_END = MSIX_TABLE_OFFSET +
                      (msixcap_mxc_ts + 1) * sizeof(MSIXTable);
-    MSIX_PBA_OFFSET = msixcap.mpba & 0xfffffffc;
+    MSIX_PBA_BAR = msixcap.mpba & 0x7;
+    MSIX_PBA_OFFSET = msixcap.mpba & 0xfffffff8;
     MSIX_PBA_END = MSIX_PBA_OFFSET +
                    ((msixcap_mxc_ts + 1) / MSIXVECS_PER_PBA)
                    * sizeof(MSIXPbaEntry);
@@ -208,14 +211,105 @@ PciDevice::PciDevice(const PciDeviceParams &p)
     pxcap.pxdc2 = p.PXCAPDevCtrl2;
 }
 
+void
+PciDevice::readConfigBytes(PacketPtr pkt, int addr, int baseAddr,
+        const uint8_t *basePtr, size_t len)
+{
+    int offset = addr - baseAddr;
+    const size_t access_size = pkt->getSize();
+    panic_if(offset < 0 || access_size > len ||
+             static_cast<size_t>(offset) > len - access_size,
+             "PCI configuration read crosses capability bounds: "
+             "offset=%d size=%u length=%zu", offset, pkt->getSize(), len);
+
+    switch (pkt->getSize()) {
+      case sizeof(uint8_t):
+        pkt->setLE<uint8_t>(basePtr[offset]);
+        DPRINTF(PciDevice,
+            "readConfig:  dev %#x func %#x reg %#x 1 bytes: data = %#x\n",
+            _busAddr.dev, _busAddr.func, addr,
+            (uint32_t)pkt->getLE<uint8_t>());
+        break;
+      case sizeof(uint16_t): {
+        uint16_t value;
+        std::memcpy(&value, basePtr + offset, sizeof(value));
+        pkt->setLE<uint16_t>(value);
+        DPRINTF(PciDevice,
+            "readConfig:  dev %#x func %#x reg %#x 2 bytes: data = %#x\n",
+            _busAddr.dev, _busAddr.func, addr,
+            (uint32_t)pkt->getLE<uint16_t>());
+        break;
+      }
+      case sizeof(uint32_t): {
+        uint32_t value;
+        std::memcpy(&value, basePtr + offset, sizeof(value));
+        pkt->setLE<uint32_t>(value);
+        DPRINTF(PciDevice,
+            "readConfig:  dev %#x func %#x reg %#x 4 bytes: data = %#x\n",
+            _busAddr.dev, _busAddr.func, addr,
+            (uint32_t)pkt->getLE<uint32_t>());
+        break;
+      }
+      default:
+        panic("invalid access size(?) for PCI configspace!\n");
+    }
+    pkt->makeAtomicResponse();
+}
+
+void
+PciDevice::writeConfigBytes(PacketPtr pkt, int addr, int baseAddr,
+        uint8_t *basePtr, size_t len)
+{
+    int offset = addr - baseAddr;
+    const size_t access_size = pkt->getSize();
+    panic_if(offset < 0 || access_size > len ||
+             static_cast<size_t>(offset) > len - access_size,
+             "PCI configuration write crosses capability bounds: "
+             "offset=%d size=%u length=%zu", offset, pkt->getSize(), len);
+
+    switch (pkt->getSize()) {
+      case sizeof(uint8_t):
+        basePtr[offset] = pkt->getLE<uint8_t>();
+        break;
+      case sizeof(uint16_t): {
+        const uint16_t value = pkt->getLE<uint16_t>();
+        std::memcpy(basePtr + offset, &value, sizeof(value));
+        break;
+      }
+      case sizeof(uint32_t): {
+        const uint32_t value = pkt->getLE<uint32_t>();
+        std::memcpy(basePtr + offset, &value, sizeof(value));
+        break;
+      }
+      default:
+        panic("invalid access size(?) for PCI configspace!\n");
+    }
+    pkt->makeAtomicResponse();
+}
+
 Tick
 PciDevice::readConfig(PacketPtr pkt)
 {
     int offset = pkt->getAddr() & PCI_CONFIG_SIZE;
 
-    /* Return 0 for accesses to unimplemented PCI configspace areas */
-    if (offset >= PCI_DEVICE_SPECIFIC &&
+
+    if (MSICAP_BASE && offset >= MSICAP_BASE &&
+            offset < MSICAP_BASE + sizeof(msicap))
+    {
+        /* intercept reads from MSI cap */
+        readConfigBytes(pkt, offset, MSICAP_BASE, msicap.data,
+                sizeof(msicap));
+        return configDelay;
+    } else if (MSIXCAP_BASE && offset >= MSIXCAP_BASE &&
+            offset < MSIXCAP_BASE + sizeof(msixcap))
+    {
+        /* intercept reads from MSI-X cap */
+        readConfigBytes(pkt, offset, MSIXCAP_BASE, msixcap.data,
+                sizeof(msixcap));
+        return configDelay;
+    } else if (offset >= PCI_DEVICE_SPECIFIC &&
         offset < PCI_CONFIG_SIZE) {
+        /* Return 0 for accesses to unimplemented PCI configspace areas */
         warn_once("Device specific PCI config space "
                   "not implemented for %s!\n", this->name());
         switch (pkt->getSize()) {
@@ -284,9 +378,23 @@ PciDevice::writeConfig(PacketPtr pkt)
 {
     int offset = pkt->getAddr() & PCI_CONFIG_SIZE;
 
-    /* No effect if we write to config space that is not implemented*/
-    if (offset >= PCI_DEVICE_SPECIFIC &&
+    if (MSICAP_BASE && offset >= MSICAP_BASE &&
+            offset < MSICAP_BASE + sizeof(msicap))
+    {
+        /* intercept writes to msi cap */
+        writeConfigBytes(pkt, offset, MSICAP_BASE, msicap.data,
+                sizeof(msicap));
+        return configDelay;
+    } else if (MSIXCAP_BASE && offset >= MSIXCAP_BASE &&
+            offset < MSIXCAP_BASE + sizeof(msixcap))
+    {
+        /* intercept writes to msi-x cap */
+        writeConfigBytes(pkt, offset, MSIXCAP_BASE, msixcap.data,
+                sizeof(msixcap));
+        return configDelay;
+    } else if (offset >= PCI_DEVICE_SPECIFIC &&
         offset < PCI_CONFIG_SIZE) {
+        /* No effect if we write to config space that is not implemented*/
         warn_once("Device specific PCI config space "
                   "not implemented for %s!\n", this->name());
         switch (pkt->getSize()) {
@@ -331,12 +439,12 @@ PciDevice::writeConfig(PacketPtr pkt)
       case sizeof(uint16_t):
         switch (offset) {
           case PCI_COMMAND:
-            config.command = pkt->getLE<uint8_t>();
+            config.command = pkt->getLE<uint16_t>();
             // IO or memory space may have been enabled/disabled.
-            pioPort.sendRangeChange();
+            getPioPort().sendRangeChange();
             break;
           case PCI_STATUS:
-            config.status = pkt->getLE<uint8_t>();
+            config.status = pkt->getLE<uint16_t>();
             break;
           case PCI_CACHE_LINE_SIZE:
             config.cacheLineSize = pkt->getLE<uint8_t>();
@@ -362,7 +470,7 @@ PciDevice::writeConfig(PacketPtr pkt)
                 auto *bar = BARs[num];
                 config.baseAddr[num] =
                     htole(bar->write(hostInterface, pkt->getLE<uint32_t>()));
-                pioPort.sendRangeChange();
+                getPioPort().sendRangeChange();
             }
             break;
 
@@ -379,7 +487,7 @@ PciDevice::writeConfig(PacketPtr pkt)
             // it for now
             config.command = pkt->getLE<uint32_t>();
             // IO or memory space may have been enabled/disabled.
-            pioPort.sendRangeChange();
+            getPioPort().sendRangeChange();
             break;
 
           default:
@@ -550,7 +658,7 @@ PciDevice::unserialize(CheckpointIn &cp)
     pxcap.pxdcap2 = tmp32;
     paramIn(cp, csprintf("pxcap.pxdc2"), tmp32);
     pxcap.pxdc2 = tmp32;
-    pioPort.sendRangeChange();
+    getPioPort().sendRangeChange();
 }
 
 } // namespace gem5

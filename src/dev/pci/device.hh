@@ -283,16 +283,18 @@ class PciDevice : public DmaDevice
     const int PMCAP_PMCS_OFFSET;
     PMCAP pmcap;
 
-    const int MSICAP_BASE;
+    int MSICAP_BASE;
     MSICAP msicap;
 
-    const int MSIXCAP_BASE;
+    int MSIXCAP_BASE;
     const int MSIXCAP_ID_OFFSET;
     const int MSIXCAP_MXC_OFFSET;
     const int MSIXCAP_MTAB_OFFSET;
     const int MSIXCAP_MPBA_OFFSET;
+    int MSIX_TABLE_BAR;
     int MSIX_TABLE_OFFSET;
     int MSIX_TABLE_END;
+    int MSIX_PBA_BAR;
     int MSIX_PBA_OFFSET;
     int MSIX_PBA_END;
     MSIXCAP msixcap;
@@ -329,6 +331,12 @@ class PciDevice : public DmaDevice
         }
         return false;
     }
+
+    void readConfigBytes(PacketPtr pkt, int addr, int baseAddr,
+         const uint8_t *basePtr, size_t len);
+
+    void writeConfigBytes(PacketPtr pkt, int off, int baseOff,
+            uint8_t *base_ptr, size_t len);
 
   public: // Host configuration interface
     /**
