@@ -1,0 +1,831 @@
+{
+  "date": "2026-11-26",
+  "timezone": "Asia/Shanghai",
+  "repository": "/home/jiake/project/SimCXL-main",
+  "origin": "https://github.com/cqujk/SimCXL.git",
+  "branch": "codex/cxl-type3-native-v1",
+  "preserved_v0_commit": "44fae11035ffe131d2f0fbed37b7cea227bd4d7a",
+  "publication": "Deferred by the user; no push attempted during this final local implementation phase.",
+  "scope": "Classic Type-3 timing path in a CPU-less device process. Four-process tests use deterministic host traffic generators, not Linux guests.",
+  "binary": {
+    "path": "build/X86/gem5.opt",
+    "gem5_version": "23.1.0.0",
+    "compiled": "Nov 26 2026 22:40:21",
+    "sha256": "fcd5913c2bdd83ef20a88098c8ef0bb7f452d4c7e24634241756e024530f2471",
+    "bytes": 839399720,
+    "build_command": "JOBS=1 bash scripts/build_simbricks.sh",
+    "build_exit_code": 0,
+    "type_import_check": true
+  },
+  "commands": [
+    [
+      "python3",
+      "tests/simbricks/cxl_fabric_runner.py",
+      "--gem5",
+      "build/X86/gem5.opt",
+      "--output",
+      "output/validation/cxl-native-v1/legacy"
+    ],
+    [
+      "python3",
+      "tests/simbricks/cxl_native_runner.py",
+      "--gem5",
+      "build/X86/gem5.opt",
+      "--output",
+      "output/validation/cxl-native-v1/native"
+    ],
+    [
+      "build/X86/gem5.opt",
+      "-d",
+      "output/validation/cxl-native-v1/local-asic",
+      "tests/cxl_tests/type3_smoke.py",
+      "--is-asic",
+      "True",
+      "--max-loads",
+      "1000"
+    ],
+    [
+      "build/X86/gem5.opt",
+      "-d",
+      "output/validation/cxl-native-v1/local-fpga",
+      "tests/cxl_tests/type3_smoke.py",
+      "--is-asic",
+      "False",
+      "--max-loads",
+      "1000"
+    ]
+  ],
+  "summary": {
+    "legacy_simple_checks": 9,
+    "native_simulation_scenarios": 29,
+    "native_additional_latency_delta_checks": 1,
+    "original_type3_smoke_checks": 2,
+    "all_passed": true,
+    "full_linux_guest_roi_validated": false,
+    "fs_launcher_runtime_validated": false
+  },
+  "legacy_simple": [
+    {
+      "depth": 2,
+      "ring_entries": 16,
+      "case": "baseline",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": true
+    },
+    {
+      "depth": 2,
+      "ring_entries": 16,
+      "case": "late-start",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": true
+    },
+    {
+      "depth": 2,
+      "ring_entries": 16,
+      "case": "pause",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": true
+    },
+    {
+      "depth": 1,
+      "ring_entries": 12,
+      "case": "baseline",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": false
+    },
+    {
+      "depth": 1,
+      "ring_entries": 12,
+      "case": "late-start",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": false
+    },
+    {
+      "depth": 1,
+      "ring_entries": 12,
+      "case": "pause",
+      "sync_interval_ps": 10000,
+      "verified": true,
+      "device_backend": "simple",
+      "native_mode": null,
+      "native_media": null,
+      "initial_exact_timing_checked": false
+    },
+    {
+      "fault": "wrong-host",
+      "rejected_by": "switch",
+      "diagnostic": "invalid request on upstream port 0",
+      "verified": true
+    },
+    {
+      "fault": "outside-window",
+      "rejected_by": "host0",
+      "diagnostic": "outside CXL window or larger than 64B",
+      "verified": true
+    },
+    {
+      "fault": "undersized-sync-lookahead-ring",
+      "link_latency_ps": 1000000,
+      "sync_interval_ps": 1,
+      "ring_entries": 16,
+      "minimum_ring_entries": 1000015,
+      "diagnostic": "ring_entries must be >= 1000015 (credits plus SYNC lookahead)",
+      "verified": true
+    }
+  ],
+  "native": [
+    {
+      "case": "baseline",
+      "depth": 2,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth2/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 2,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth2/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 2,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth2/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 1,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth1/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 1,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth1/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 1,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/simple/depth1/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth2/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth2/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth2/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth1/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth1/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/ddr/depth1/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "native-queue1",
+      "depth": 2,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/native-queue1/verified.json",
+      "verified": true
+    },
+    {
+      "case": "coordinated-stop",
+      "media": "ddr",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/coordinated-stop/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 2,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth2/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 2,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth2/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 2,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth2/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 1,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth1/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 1,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth1/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 1,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/simple/depth1/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth2/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth2/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 2,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth2/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "baseline",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth1/baseline/verified.json",
+      "verified": true
+    },
+    {
+      "case": "late-start",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth1/late-start/verified.json",
+      "verified": true
+    },
+    {
+      "case": "pause",
+      "depth": 1,
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/ddr/depth1/pause/verified.json",
+      "verified": true
+    },
+    {
+      "case": "native-queue1",
+      "depth": 2,
+      "media": "simple",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/native-queue1/verified.json",
+      "verified": true
+    },
+    {
+      "case": "coordinated-stop",
+      "media": "ddr",
+      "mode": "fpga",
+      "report": "output/validation/cxl-native-v1/native/fpga/coordinated-stop/verified.json",
+      "verified": true
+    },
+    {
+      "calibration_ps": {
+        "asic": [
+          250000,
+          260000
+        ],
+        "fpga": [
+          340000,
+          350000
+        ]
+      },
+      "case": "asic-fpga-native-latency-delta",
+      "delta_ps": [
+        90000,
+        90000
+      ],
+      "verified": true
+    },
+    {
+      "case": "5ns-sync",
+      "depth": 2,
+      "media": "simple",
+      "mode": "asic",
+      "report": "output/validation/cxl-native-v1/native/asic/short-sync/verified.json",
+      "ring_entries": 17,
+      "verified": true
+    }
+  ],
+  "baseline_samples": {
+    "asic": {
+      "simple": {
+        "first_response_ps": [
+          250000,
+          260000
+        ],
+        "accepted": 66,
+        "completed": 66,
+        "backend_requests": 66,
+        "backend_responses": 66,
+        "partition_reads": [
+          17,
+          17
+        ],
+        "partition_writes": [
+          16,
+          16
+        ],
+        "require_cxl_response": true,
+        "native": {
+          "backend": "simcxl",
+          "backend_base": 0,
+          "capacity_bytes": 33554432,
+          "channel_count": 1,
+          "channels": [
+            {
+              "bytes_read": 2176,
+              "bytes_written": 2048,
+              "controller_path": "system.cxl_native_memory",
+              "index": 0,
+              "media_read_bursts": null,
+              "media_write_bursts": null,
+              "memory_path": "system.cxl_native_memory",
+              "read_requests": 34,
+              "reads": 34,
+              "write_requests": 32,
+              "writes": 32
+            }
+          ],
+          "controller": {
+            "reqQueFullEvents": 0,
+            "reqRetryCounts": 0,
+            "reqSendFaild": 0,
+            "reqSendSucceed": 66,
+            "rspQueFullEvents": 0,
+            "rspSendFaild": 0,
+            "rspSendSucceed": 66
+          },
+          "controller_path": "system.pc.south_bridge.cxl_device",
+          "cpu_count": 0,
+          "cxl_bridge": false,
+          "data_path": [
+            "system.fabric.mem_side",
+            "system.pc.south_bridge.cxl_device.cxl_rsp_port",
+            "system.pc.south_bridge.cxl_device.mem_req_port",
+            "system.cxl_native_memory"
+          ],
+          "guest_os": false,
+          "is_asic": true,
+          "media": "simple",
+          "mode": "asic",
+          "native_drain_complete": true,
+          "native_drain_end_tick": 50000000,
+          "native_drain_method": "m5.drain",
+          "native_drain_start_tick": 50000000,
+          "native_drain_stop_cause": "simulate() limit reached",
+          "protocol_latency": "15ns",
+          "queue_size": 48,
+          "system_context_only": true,
+          "transport_quiesced": true
+        },
+        "configured_cpu_objects": [],
+        "root_full_system": false,
+        "actual_config_port_chain_verified": true
+      },
+      "ddr": {
+        "first_response_ps": [
+          282000,
+          329000
+        ],
+        "accepted": 66,
+        "completed": 66,
+        "backend_requests": 66,
+        "backend_responses": 66,
+        "partition_reads": [
+          17,
+          17
+        ],
+        "partition_writes": [
+          16,
+          16
+        ],
+        "require_cxl_response": true,
+        "native": {
+          "backend": "simcxl",
+          "backend_base": 0,
+          "capacity_bytes": 33554432,
+          "channel_count": 2,
+          "channels": [
+            {
+              "bytes_read": 1152,
+              "bytes_written": 1024,
+              "controller_path": "system.cxl_native_memory.mem_ctrl0",
+              "index": 0,
+              "media_read_bursts": 2,
+              "media_write_bursts": 16,
+              "memory_path": "system.cxl_native_memory.mem_ctrl0.dram",
+              "read_requests": 18,
+              "reads": 18,
+              "write_requests": 16,
+              "writes": 16
+            },
+            {
+              "bytes_read": 1024,
+              "bytes_written": 1024,
+              "controller_path": "system.cxl_native_memory.mem_ctrl1",
+              "index": 1,
+              "media_read_bursts": 0,
+              "media_write_bursts": 16,
+              "memory_path": "system.cxl_native_memory.mem_ctrl1.dram",
+              "read_requests": 16,
+              "reads": 16,
+              "write_requests": 16,
+              "writes": 16
+            }
+          ],
+          "controller": {
+            "reqQueFullEvents": 0,
+            "reqRetryCounts": 0,
+            "reqSendFaild": 0,
+            "reqSendSucceed": 66,
+            "rspQueFullEvents": 0,
+            "rspSendFaild": 0,
+            "rspSendSucceed": 66
+          },
+          "controller_path": "system.pc.south_bridge.cxl_device",
+          "cpu_count": 0,
+          "cxl_bridge": false,
+          "data_path": [
+            "system.fabric.mem_side",
+            "system.pc.south_bridge.cxl_device.cxl_rsp_port",
+            "system.pc.south_bridge.cxl_device.mem_req_port",
+            "system.pc.south_bridge.cxl_device.cxl_mem_bus",
+            "system.cxl_native_memory.mem_ctrl0",
+            "system.cxl_native_memory.mem_ctrl1"
+          ],
+          "guest_os": false,
+          "is_asic": true,
+          "media": "ddr",
+          "mode": "asic",
+          "native_drain_complete": true,
+          "native_drain_end_tick": 50112662,
+          "native_drain_method": "m5.drain",
+          "native_drain_start_tick": 50000000,
+          "native_drain_stop_cause": "simulate() limit reached",
+          "protocol_latency": "15ns",
+          "queue_size": 48,
+          "system_context_only": true,
+          "transport_quiesced": true
+        },
+        "configured_cpu_objects": [],
+        "root_full_system": false,
+        "actual_config_port_chain_verified": true
+      }
+    },
+    "fpga": {
+      "simple": {
+        "first_response_ps": [
+          340000,
+          350000
+        ],
+        "accepted": 66,
+        "completed": 66,
+        "backend_requests": 66,
+        "backend_responses": 66,
+        "partition_reads": [
+          17,
+          17
+        ],
+        "partition_writes": [
+          16,
+          16
+        ],
+        "require_cxl_response": true,
+        "native": {
+          "backend": "simcxl",
+          "backend_base": 0,
+          "capacity_bytes": 33554432,
+          "channel_count": 1,
+          "channels": [
+            {
+              "bytes_read": 2176,
+              "bytes_written": 2048,
+              "controller_path": "system.cxl_native_memory",
+              "index": 0,
+              "media_read_bursts": null,
+              "media_write_bursts": null,
+              "memory_path": "system.cxl_native_memory",
+              "read_requests": 34,
+              "reads": 34,
+              "write_requests": 32,
+              "writes": 32
+            }
+          ],
+          "controller": {
+            "reqQueFullEvents": 0,
+            "reqRetryCounts": 0,
+            "reqSendFaild": 0,
+            "reqSendSucceed": 66,
+            "rspQueFullEvents": 0,
+            "rspSendFaild": 0,
+            "rspSendSucceed": 66
+          },
+          "controller_path": "system.pc.south_bridge.cxl_device",
+          "cpu_count": 0,
+          "cxl_bridge": false,
+          "data_path": [
+            "system.fabric.mem_side",
+            "system.pc.south_bridge.cxl_device.cxl_rsp_port",
+            "system.pc.south_bridge.cxl_device.mem_req_port",
+            "system.cxl_native_memory"
+          ],
+          "guest_os": false,
+          "is_asic": false,
+          "media": "simple",
+          "mode": "fpga",
+          "native_drain_complete": true,
+          "native_drain_end_tick": 50000000,
+          "native_drain_method": "m5.drain",
+          "native_drain_start_tick": 50000000,
+          "native_drain_stop_cause": "simulate() limit reached",
+          "protocol_latency": "60ns",
+          "queue_size": 36,
+          "system_context_only": true,
+          "transport_quiesced": true
+        },
+        "configured_cpu_objects": [],
+        "root_full_system": false,
+        "actual_config_port_chain_verified": true
+      },
+      "ddr": {
+        "first_response_ps": [
+          369000,
+          415000
+        ],
+        "accepted": 66,
+        "completed": 66,
+        "backend_requests": 66,
+        "backend_responses": 66,
+        "partition_reads": [
+          17,
+          17
+        ],
+        "partition_writes": [
+          16,
+          16
+        ],
+        "require_cxl_response": true,
+        "native": {
+          "backend": "simcxl",
+          "backend_base": 0,
+          "capacity_bytes": 33554432,
+          "channel_count": 1,
+          "channels": [
+            {
+              "bytes_read": 2176,
+              "bytes_written": 2048,
+              "controller_path": "system.cxl_native_memory.mem_ctrl",
+              "index": 0,
+              "media_read_bursts": 2,
+              "media_write_bursts": 32,
+              "memory_path": "system.cxl_native_memory.mem_ctrl.dram",
+              "read_requests": 34,
+              "reads": 34,
+              "write_requests": 32,
+              "writes": 32
+            }
+          ],
+          "controller": {
+            "reqQueFullEvents": 0,
+            "reqRetryCounts": 0,
+            "reqSendFaild": 0,
+            "reqSendSucceed": 66,
+            "rspQueFullEvents": 0,
+            "rspSendFaild": 0,
+            "rspSendSucceed": 66
+          },
+          "controller_path": "system.pc.south_bridge.cxl_device",
+          "cpu_count": 0,
+          "cxl_bridge": false,
+          "data_path": [
+            "system.fabric.mem_side",
+            "system.pc.south_bridge.cxl_device.cxl_rsp_port",
+            "system.pc.south_bridge.cxl_device.mem_req_port",
+            "system.pc.south_bridge.cxl_device.cxl_mem_bus",
+            "system.cxl_native_memory.mem_ctrl"
+          ],
+          "guest_os": false,
+          "is_asic": false,
+          "media": "ddr",
+          "mode": "fpga",
+          "native_drain_complete": true,
+          "native_drain_end_tick": 50155000,
+          "native_drain_method": "m5.drain",
+          "native_drain_start_tick": 50000000,
+          "native_drain_stop_cause": "simulate() limit reached",
+          "protocol_latency": "60ns",
+          "queue_size": 36,
+          "system_context_only": true,
+          "transport_quiesced": true
+        },
+        "configured_cpu_objects": [],
+        "root_full_system": false,
+        "actual_config_port_chain_verified": true
+      }
+    }
+  },
+  "native_queue1": {
+    "asic": {
+      "backend_request_rejects": 66,
+      "backend_retry_callbacks": 66,
+      "controller": {
+        "reqQueFullEvents": 3,
+        "reqRetryCounts": 66,
+        "reqSendFaild": 0,
+        "reqSendSucceed": 66,
+        "rspQueFullEvents": 63,
+        "rspSendFaild": 0,
+        "rspSendSucceed": 66
+      }
+    },
+    "fpga": {
+      "backend_request_rejects": 127,
+      "backend_retry_callbacks": 127,
+      "controller": {
+        "reqQueFullEvents": 63,
+        "reqRetryCounts": 127,
+        "reqSendFaild": 0,
+        "reqSendSucceed": 66,
+        "rspQueFullEvents": 64,
+        "rspSendFaild": 0,
+        "rspSendSucceed": 66
+      }
+    }
+  },
+  "actual_config_checks": [
+    {
+      "mode": "asic",
+      "media": "simple",
+      "config": "output/validation/cxl-native-v1/native/asic/simple/depth2/baseline/device/config.ini",
+      "verified": true
+    },
+    {
+      "mode": "asic",
+      "media": "ddr",
+      "config": "output/validation/cxl-native-v1/native/asic/ddr/depth2/baseline/device/config.ini",
+      "verified": true
+    },
+    {
+      "mode": "fpga",
+      "media": "simple",
+      "config": "output/validation/cxl-native-v1/native/fpga/simple/depth2/baseline/device/config.ini",
+      "verified": true
+    },
+    {
+      "mode": "fpga",
+      "media": "ddr",
+      "config": "output/validation/cxl-native-v1/native/fpga/ddr/depth2/baseline/device/config.ini",
+      "verified": true
+    }
+  ],
+  "original_smoke": {
+    "asic": {
+      "passed": true,
+      "tick": 15384000,
+      "counters": {
+        "bridge_requests": 1533,
+        "bridge_responses": 1521,
+        "controller_requests": 1531,
+        "controller_responses": 1527,
+        "reads": 1000,
+        "writes": 521
+      },
+      "max_loads": 1000,
+      "drained_stop": false,
+      "note": "Original smoke exits at the read limit and intentionally may retain in-flight transactions."
+    },
+    "fpga": {
+      "passed": true,
+      "tick": 16084000,
+      "counters": {
+        "bridge_requests": 1603,
+        "bridge_responses": 1582,
+        "controller_requests": 1597,
+        "controller_responses": 1588,
+        "reads": 1000,
+        "writes": 582
+      },
+      "max_loads": 1000,
+      "drained_stop": false,
+      "note": "Original smoke exits at the read limit and intentionally may retain in-flight transactions."
+    }
+  },
+  "static_checks": {
+    "python_ast_passed": [
+      "configs/simbricks/cxl_fs_endpoint.py",
+      "configs/simbricks/cxl_native_backend.py",
+      "scripts/run_simbricks_cxl_fs.py",
+      "src/simbricks/CXLFabric.py",
+      "tests/simbricks/cxl_fabric.py",
+      "tests/simbricks/cxl_fabric_runner.py",
+      "tests/simbricks/cxl_fabric_stop_runner.py",
+      "tests/simbricks/cxl_native_runner.py"
+    ],
+    "git_diff_check": true,
+    "fs_runner_help": true
+  },
+  "limits": [
+    "Two-host static isolation is retained. Sharing, coherence, switch cascades and runtime partition reassignment are not implemented in this iteration.",
+    "Native DDR uses the original gem5 DrainManager contract. With DRAM powerdown disabled it does not explicitly inspect every private writeDoneEvent. Media burst counters prove command issue, not an independent audit of all physical-completion events.",
+    "Full two-Linux-host fabric ROI was not completed in this iteration; earlier attempts are documented in doc/simbricks-cxl-fs-validation.json.",
+    "Original functional CXL controller accesses and a full CXL configuration/management/flit protocol stack are outside this timing-path validation."
+  ]
+}

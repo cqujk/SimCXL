@@ -190,6 +190,7 @@ class MemoryDevice : public Fabric
     const unsigned depth;
     const Tick requestLatency;
     const Tick responseLatency;
+    const bool requireCxlResponse;
     const Tick sendLatency;
     const RequestorID requestorId;
     bool backendBlocked = false;
@@ -199,6 +200,8 @@ class MemoryDevice : public Fabric
     uint64_t completed = 0;
     uint64_t backendRequests = 0;
     uint64_t backendResponses = 0;
+    uint64_t backendRequestRejects = 0;
+    uint64_t backendRetryCallbacks = 0;
     std::vector<uint64_t> partitionReads;
     std::vector<uint64_t> partitionWrites;
     std::map<uint64_t, Operation> operations;
@@ -218,6 +221,7 @@ class MemoryDevice : public Fabric
 
   public:
     explicit MemoryDevice(const CXLMemoryDeviceParams &p);
+    void quiesceTransport() { Fabric::quiesceTransport(); }
     Port &getPort(const std::string &name,
                   PortID idx = InvalidPortID) override;
     void init() override;

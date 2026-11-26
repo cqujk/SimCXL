@@ -1,9 +1,11 @@
 """Launch and verify two gem5 hosts -> gem5 CXL switch -> gem5 memory device.
 
-The device uses real gem5 SimpleMemory. Each host writes different bytes to the
-same HPAs, then checks every returned byte. Depth-one and depth-two runs force
-native timing-port retries and credit backpressure. Delayed startup and a live
-wall-clock pause must not change virtual traces or results.
+The default device uses real gem5 SimpleMemory; an optional native backend
+uses the original SimCXL Type-3 controller with simple or DDR media. Each host
+writes different bytes to the same HPAs, then checks every returned byte.
+Depth-one and depth-two runs force native timing-port retries and credit
+backpressure. Delayed startup and a live wall-clock pause must not change
+virtual traces or results.
 """
 
 import argparse
@@ -26,6 +28,73 @@ BASE = 0x100000000
 ROLES = ("device", "switch", "host0", "host1")
 MODEL_EVENTS = ("host_", "switch_", "device_")
 LINK_LATENCY_PS = 10000
+
+
+def add_backend_arguments(parser):
+    parser.add_argument("--device-backend", choices=("simple", "simcxl"), default="simple")
+    parser.add_argument("--native-mode", choices=("asic", "fpga"), default="asic")
+    parser.add_argument("--native-media", choices=("simple", "ddr"), default="simple")
+    parser.add_argument("--native-queue-size", type=int, default=None)
+    parser.add_argument("--require-backend-retry", action="store_true")
+
+
+def backend_arguments(args):
+    flags = [f"--device-backend={args.device_backend}",
+             f"--native-mode={args.native_mode}", f"--native-media={args.native_media}"]
+    if args.native_queue_size is not None:
+        flags.append(f"--native-queue-size={args.native_queue_size}")
+    return flags
+
+
+def is_native(args):
+    return args is not None and args.device_backend == "simcxl"
+
+
+def first_read_events(depth, args=None):
+    """Analytic first-read oracle, derived from the 1GHz native port pipeline.
+
+    Native SimpleMemory adds P before media issue and P after its response.
+    A native response queue of one reserves its slot until the native response
+    is handed back, so B cannot enter that controller before A returns.
+    DDR has scheduling/row/refresh timing; its exact response is not guessed.
+    """
+    if is_native(args) and args.native_media == "ddr":
+        return None
+    protocol = (15000 if args.native_mode == "asic" else 60000) if is_native(args) else 0
+    result = []
+    first_backend_response = 170000 + 2 * protocol
+    for host in range(2):
+        request_start = 120000 if host == 0 else (
+            130000 if depth >= 2 else first_backend_response + 20000
+        )
+        device_receive = request_start + 20000
+        backend_send = device_receive
+        if host and depth >= 2 and is_native(args) and args.native_queue_size == 1:
+            backend_send = first_backend_response
+        backend_response = backend_send + 30000 + 2 * protocol
+        result.append({
+            "host_accept": [100000], "host_tx_start": [100000],
+            "host_request_send": [100000], "switch_request_recv": [110000],
+            "switch_tx_start": [request_start, backend_response + 30000],
+            "switch_request_send": [request_start + 10000],
+            "device_request_recv": [device_receive], "device_backend_send": [backend_send],
+            "device_backend_response": [backend_response], "device_tx_start": [backend_response],
+            "device_response_send": [backend_response + 10000],
+            "switch_response_recv": [backend_response + 20000],
+            "switch_response_send": [backend_response + 40000],
+            "host_response_recv": [backend_response + 50000],
+            "host_complete": [backend_response + 50000],
+        })
+    return result
+
+
+def expected_first_response(depth, host, args=None):
+    # Keep the legacy depth-one timing policy unchanged. New native-simple
+    # scenarios have their own explicitly derived depth-one oracle.
+    if not is_native(args) and depth < 2:
+        return None
+    events = first_read_events(depth, args)
+    return events[host]["host_complete"][0] if events is not None else None
 
 
 def latency_ps(value):
@@ -57,7 +126,7 @@ def wait_until(ready, processes, deadline, description):
         time.sleep(0.005)
 
 
-def validate_tester(result, host, transactions, stop_tick, depth):
+def validate_tester(result, host, transactions, stop_tick, depth, args=None):
     expected = {
         "host": host,
         "start_tick": 0,
@@ -73,7 +142,8 @@ def validate_tester(result, host, transactions, stop_tick, depth):
     for key, value in expected.items():
         if result.get(key) != value:
             raise RuntimeError(f"host{host}: {key}={result.get(key)}, expected {value}")
-    if depth >= 2 and result.get("first_response") != 220000 + host * 10000:
+    first = expected_first_response(depth, host, args)
+    if first is not None and result.get("first_response") != first:
         raise RuntimeError(f"host{host}: incorrect first response time")
     if not 1 <= result.get("max_outstanding", 0) <= depth:
         raise RuntimeError(f"host{host}: invalid outstanding-request bound")
@@ -102,27 +172,16 @@ def read_trace(path):
     return records
 
 
-def validate_initial_trace(traces, depth):
-    if depth < 2:
+def validate_initial_trace(traces, depth, args=None):
+    if depth < 2 and not is_native(args):
         return
+    exact = first_read_events(depth, args)
     for host in range(2):
-        shift = host * 10000
-        expectations = {
-            "host_accept": (f"host{host}", [100000]),
-            "host_request_send": (f"host{host}", [100000]),
-            "switch_request_recv": ("switch", [110000]),
-            "switch_tx_start": ("switch", [120000 + shift, 200000 + shift]),
-            "switch_request_send": ("switch", [130000 + shift]),
-            "device_request_recv": ("device", [140000 + shift]),
-            "device_backend_send": ("device", [140000 + shift]),
-            "device_backend_response": ("device", [170000 + shift]),
-            "device_response_send": ("device", [180000 + shift]),
-            "switch_response_recv": ("switch", [190000 + shift]),
-            "switch_response_send": ("switch", [210000 + shift]),
-            "host_response_recv": (f"host{host}", [220000 + shift]),
-            "host_complete": (f"host{host}", [220000 + shift]),
-        }
-        for event, (role, ticks) in expectations.items():
+        if exact is None:
+            validate_native_ddr_causality(traces, depth, host, args)
+            continue
+        for event, ticks in exact[host].items():
+            role = f"host{host}" if event.startswith("host_") else event.split("_")[0]
             actual = [r["tick"] for r in traces[role]
                       if r.get("event") == event and r.get("host") == host
                       and r.get("address") == BASE]
@@ -130,6 +189,104 @@ def validate_initial_trace(traces, depth):
                 raise RuntimeError(
                     f"initial host{host} {event}: ticks={actual}, expected={ticks}"
                 )
+
+
+def validate_native_ddr_causality(traces, depth, host, args):
+    def one(role, event):
+        matches = [r["tick"] for r in traces[role] if r["host"] == host
+                   and r["address"] == BASE and r["event"] == event]
+        if len(matches) != 1:
+            raise RuntimeError(f"native DDR host{host} {event}: expected one event, got {matches}")
+        return matches[0]
+
+    host_role = f"host{host}"
+    tx = one(host_role, "host_request_send")
+    sw_rx = one("switch", "switch_request_recv")
+    sw_send = one("switch", "switch_request_send")
+    dev_rx = one("device", "device_request_recv")
+    backend_send = one("device", "device_backend_send")
+    backend_response = one("device", "device_backend_response")
+    dev_tx = one("device", "device_tx_start")
+    dev_send = one("device", "device_response_send")
+    sw_response = one("switch", "switch_response_recv")
+    sw_response_send = one("switch", "switch_response_send")
+    received = one(host_role, "host_response_recv")
+    complete = one(host_role, "host_complete")
+    starts = [r["tick"] for r in traces["switch"] if r["host"] == host
+              and r["address"] == BASE and r["event"] == "switch_tx_start"]
+    p = 15000 if args.native_mode == "asic" else 60000
+    if (tx != 100000 or sw_rx != tx + 10000 or len(starts) != 2
+            or starts[0] < sw_rx + 10000 or sw_send != starts[0] + 10000
+            or dev_rx != sw_send + 10000 or backend_send < dev_rx
+            or backend_response < backend_send + 2 * p
+            or dev_tx < backend_response or dev_send != dev_tx + 10000
+            or sw_response != dev_send + 10000
+            or starts[1] < sw_response + 10000 or sw_response_send != starts[1] + 10000
+            or received != sw_response_send + 10000 or complete != received):
+        raise RuntimeError(f"native DDR host{host}: first-read causality/serialization violated")
+
+
+def validate_native_backend(results, transactions, args, *, final=True):
+    if not is_native(args):
+        return
+    device = results["device"]
+    model = device["model"]
+    native = device.get("native_backend", {})
+    total, reads, writes = 2 * (1 + 2 * transactions), 2 * (1 + transactions), 2 * transactions
+    channels = 2 if args.native_media == "ddr" and args.native_mode == "asic" else 1
+    metadata = {"backend": "simcxl", "mode": args.native_mode, "media": args.native_media,
+                "channel_count": channels, "cpu_count": 0, "guest_os": False,
+                "system_context_only": True, "cxl_bridge": False,
+                "backend_base": 0, "capacity_bytes": 32 * 1024 * 1024}
+    if any(native.get(k) != v for k, v in metadata.items()):
+        raise RuntimeError(f"native backend metadata mismatch: {native}")
+    if model.get("require_cxl_response") is not True:
+        raise RuntimeError("native backend did not enable strict CXL response validation")
+    ctrl = native.get("controller", {})
+    if ctrl.get("reqSendSucceed") != total or ctrl.get("rspSendSucceed") != total:
+        raise RuntimeError(f"native controller was bypassed or did not drain: {ctrl}")
+    rejects, callbacks = model.get("backend_request_rejects"), model.get("backend_retry_callbacks")
+    if not isinstance(rejects, int) or rejects != callbacks:
+        raise RuntimeError(f"native backend rejection/retry accounting mismatch: {model}")
+    if getattr(args, "require_backend_retry", False) and (
+        rejects < 1 or ctrl.get("reqRetryCounts", 0) < 1
+        or ctrl.get("reqQueFullEvents", 0) + ctrl.get("rspQueFullEvents", 0) < 1
+    ):
+        raise RuntimeError(f"native controller retry path was not exercised: {ctrl}, {model}")
+    observed = native.get("channels", [])
+    if len(observed) != channels or sorted(c.get("index") for c in observed) != list(range(channels)):
+        raise RuntimeError(f"native media channel topology mismatch: {observed}")
+    if (sum(c.get("read_requests", 0) for c in observed) != reads
+            or sum(c.get("write_requests", 0) for c in observed) != writes):
+        raise RuntimeError(f"native media requests do not match controller/fabric: {observed}")
+    for channel in observed:
+        if (channel.get("read_requests", 0) <= 0 or channel.get("write_requests", 0) <= 0
+                or channel.get("reads", 0) + channel.get("writes", 0) <= 0):
+            raise RuntimeError(f"native media channel never executed real traffic: {channel}")
+    if final:
+        start, end = native.get("native_drain_start_tick"), native.get("native_drain_end_tick")
+        if (native.get("native_drain_complete") is not True
+                or native.get("transport_quiesced") is not True
+                or model.get("transport", {}).get("quiesced") is not True
+                or native.get("native_drain_method") != "m5.drain"
+                or native.get("native_drain_stop_cause") != device.get("cause")
+                or not isinstance(start, int) or not isinstance(end, int) or end < start
+                or start != device.get("stop_tick") or end != device.get("drain_end_tick")):
+            raise RuntimeError(f"native backend lacks final media-drain evidence: {native}")
+        if args.native_media == "ddr":
+            if any(type(c.get(key)) is not int or c[key] < 0 for c in observed
+                   for key in ("media_read_bursts", "media_write_bursts")):
+                raise RuntimeError(f"native DDR command counters are missing or invalid: {observed}")
+            if sum(c["media_write_bursts"] for c in observed) != writes:
+                raise RuntimeError(f"not all unique 64B writes reached DDR column commands: {observed}")
+            if any(c["media_read_bursts"] + c["media_write_bursts"] <= 0 for c in observed):
+                raise RuntimeError(f"a native DDR channel executed no media burst: {observed}")
+    path = native.get("data_path", [])
+    if (not path or not path[0].endswith("fabric.mem_side")
+            or not any(p.endswith("cxl_device.cxl_rsp_port") for p in path)
+            or not any(p.endswith("cxl_device.mem_req_port") for p in path)
+            or (args.native_media == "ddr" and not any(p.endswith("cxl_mem_bus") for p in path))):
+        raise RuntimeError(f"native data path is not the original controller/media chain: {path}")
 
 
 def validate_models(results, transactions, depth):
@@ -189,7 +346,10 @@ def run_case(binary, config, output, depth, ring, args, case, fault=None):
             "sync_interval_ps": args.sync_interval_ps,
             "window_base": BASE,
             "window_size_per_host": 16 * 1024 * 1024,
-            "backend": "gem5 SimpleMemory, 30ns",
+            "backend": args.device_backend,
+            "native_mode": args.native_mode if is_native(args) else None,
+            "native_media": args.native_media if is_native(args) else None,
+            "native_queue_size": args.native_queue_size,
             "queue_depth": depth,
             "ring_entries": ring,
             "stop_tick": args.stop_tick,
@@ -216,6 +376,7 @@ def run_case(binary, config, output, depth, ring, args, case, fault=None):
                            f"--sync-interval={args.sync_interval}",
                            f"--stop-tick={args.stop_tick}",
                            f"--wall-timeout-ms={int(args.timeout * 1000)}"]
+                command.extend(backend_arguments(args))
                 if role.startswith("host"):
                     command.append(f"--host-id={role[-1]}")
                 if role == "host1" and case == "pause":
@@ -283,11 +444,12 @@ def run_case(binary, config, output, depth, ring, args, case, fault=None):
             raise RuntimeError(f"{role}: early or unexpected simulation stop: {result}")
         if role.startswith("host"):
             validate_tester(result.get("tester", {}), int(role[-1]),
-                            args.transactions, args.stop_tick, depth)
+                            args.transactions, args.stop_tick, depth, args)
         results[role] = result
         traces[role] = read_trace(output / role / "fabric.jsonl")
     validate_models(results, args.transactions, depth)
-    validate_initial_trace(traces, depth)
+    validate_native_backend(results, args.transactions, args)
+    validate_initial_trace(traces, depth, args)
     # Transport busy-poll counts and opportunistic synchronization messages
     # can depend on wall-clock interleaving. Compare all model counters and
     # semantic traces, while retaining raw transport statistics in result.json.
@@ -342,12 +504,21 @@ def main():
     parser.add_argument("--cases", default="baseline,late-start,pause")
     parser.add_argument("--sync-interval", default="10ns")
     parser.add_argument("--transactions", type=int, default=16)
-    parser.add_argument("--stop-tick", type=int, default=20000000)
+    parser.add_argument("--stop-tick", type=int, default=None)
     parser.add_argument("--timeout", type=float, default=30.0)
     parser.add_argument("--late-start-seconds", type=float, default=0.2)
     parser.add_argument("--pause-wall-ms", type=int, default=200)
     parser.add_argument("--skip-negative-tests", action="store_true")
+    add_backend_arguments(parser)
     args = parser.parse_args()
+    if args.stop_tick is None:
+        args.stop_tick = 50000000 if is_native(args) else 20000000
+    if args.native_queue_size is not None and args.native_queue_size < 1:
+        parser.error("native-queue-size must be positive")
+    if is_native(args) and args.native_media == "ddr" and args.native_mode == "asic" and args.transactions < 3:
+        parser.error("native DDR5 channel coverage requires at least 3 transactions")
+    if args.require_backend_retry and not is_native(args):
+        parser.error("require-backend-retry requires device-backend=simcxl")
     try:
         args.sync_interval_ps = latency_ps(args.sync_interval)
     except ValueError as error:
@@ -389,7 +560,12 @@ def main():
                 raise RuntimeError(f"virtual results/traces changed in {case}, depth={depth}")
             summary.append({"depth": depth, "ring_entries": ring, "case": case,
                             "sync_interval_ps": args.sync_interval_ps,
-                            "verified": True, "initial_exact_timing_checked": depth >= 2})
+                            "verified": True,
+                            "device_backend": args.device_backend,
+                            "native_mode": args.native_mode if is_native(args) else None,
+                            "native_media": args.native_media if is_native(args) else None,
+                            "initial_exact_timing_checked": first_read_events(depth, args) is not None
+                            and (depth >= 2 or is_native(args))})
             print(f"CXL FABRIC depth={depth} case={case} PASS", flush=True)
     if not args.skip_negative_tests:
         for fault in ("wrong-host", "outside-window"):

@@ -56,7 +56,7 @@ class CXLMemoryDevice(SimObject):
     type = "CXLMemoryDevice"
     cxx_class = "gem5::simbricks::cxl::MemoryDevice"
     cxx_header = "simbricks/cxl_models.hh"
-    cxx_exports = [PyBindMethod("result")]
+    cxx_exports = [PyBindMethod("result"), PyBindMethod("quiesceTransport")]
 
     system = Param.System(Parent.any, "System owning the backend requestor ID")
     mem_side = RequestPort("Local timing-memory backend")
@@ -69,6 +69,9 @@ class CXLMemoryDevice(SimObject):
     host_count = Param.Unsigned(2, "Number of static host partitions")
     request_latency = Param.Latency("15ns", "Device request-processing delay")
     response_latency = Param.Latency("15ns", "Device response-processing delay")
+    require_cxl_response = Param.Bool(
+        False, "Require the backend to return the matching CXL S2M response marker"
+    )
     send_latency = Param.Latency("10ns", "Output message serialization time")
     link_latency = Param.Latency("10ns", "One-way transport latency")
     sync_interval = Param.Latency("10ns", "Conservative synchronization interval")

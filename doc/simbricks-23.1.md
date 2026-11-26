@@ -152,6 +152,10 @@ Linux 节点尚未验证；三进程协议测试覆盖接口握手、时间和�
 
 ## Git 布局
 
+以下为初始适配阶段的历史记录。当前 `origin` 已按后续要求更新为
+`https://github.com/cqujk/SimCXL.git`；初版和原生 Type-3 迭代的分支状态见
+[后续迭代说明](simbricks-cxl-native-type3.md)。上传按用户要求暂缓。
+
 原本的 `SimCXL-main` 是未初始化 Git 的本地源码目录。按要求添加了
 `origin=https://github.com/cqujk/CXLSIM.git`；远程 `main` 实际是 SimBricks
 源码，其树与本地 SimCXL 不同。因此将本地源码保存为独立根提交

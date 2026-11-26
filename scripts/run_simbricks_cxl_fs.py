@@ -4,6 +4,8 @@
 Default TIMING + synchronization models virtual time conservatively from
 startup.  --cpu KVM --no-sync is an optional, separate functional check.
 The kernel and disk must be this project's custom Linux/parsec resources.
+The default device reuses SimCXL's native Type-3 controller and DDR5 media;
+--device-backend simple selects the original direct-SimpleMemory baseline.
 """
 
 import argparse
@@ -81,6 +83,13 @@ def main():
     parser.set_defaults(sync=True)
     parser.add_argument("--dram-size", default="512MiB")
     parser.add_argument("--cxl-size", default="32MiB")
+    parser.add_argument("--device-backend", choices=("simcxl", "simple"), default="simcxl")
+    parser.add_argument("--native-media", choices=("ddr", "simple"), default="ddr")
+    parser.add_argument("--native-mode", choices=("asic", "fpga"), default="asic")
+    parser.add_argument("--native-queue-size", type=int)
+    parser.add_argument("--native-protocol-latency")
+    parser.add_argument("--memory-latency", default="30ns",
+                        help="SimpleMemory latency for the baseline or --native-media simple")
     parser.add_argument("--small-probe", action="store_true")
     parser.add_argument("--probe-binary", type=Path)
     parser.add_argument("--cc", default="cc")
@@ -106,6 +115,8 @@ def main():
         parser.error("ring-entries must be >= 4*queue-depth+8")
     if options.boot_exits < 0:
         parser.error("boot-exits must be nonnegative")
+    if options.native_queue_size is not None and options.native_queue_size <= 0:
+        parser.error("native-queue-size must be positive")
     if options.probe_binary and not options.small_probe:
         parser.error("--probe-binary requires --small-probe")
     if options.probe_binary and not options.probe_binary.is_file():
@@ -128,6 +139,12 @@ def main():
         "cpu": options.cpu, "synchronized": options.sync,
         "functional_only": not options.sync,
         "dram_per_host": options.dram_size, "cxl_per_host": options.cxl_size,
+        "device_backend": options.device_backend,
+        "native_media": options.native_media if options.device_backend == "simcxl" else None,
+        "native_mode": options.native_mode if options.device_backend == "simcxl" else None,
+        "native_queue_size_override": options.native_queue_size,
+        "native_protocol_latency_override": options.native_protocol_latency,
+        "simple_media_latency": options.memory_latency,
         "small_probe": options.small_probe,
         "trace_enabled": not options.no_trace,
         "gem5_binary_stat": {
@@ -200,6 +217,17 @@ def main():
                         str(REPO / "configs/simbricks/cxl_fs_endpoint.py"),
                         "--role", role, "--channel-dir", str(channel_dir),
                     ]
+                    if role == "device":
+                        command += [
+                            "--device-backend", options.device_backend,
+                            "--native-media", options.native_media,
+                            "--native-mode", options.native_mode,
+                            "--memory-latency", options.memory_latency,
+                        ]
+                        if options.native_queue_size is not None:
+                            command += ["--native-queue-size", str(options.native_queue_size)]
+                        if options.native_protocol_latency is not None:
+                            command += ["--native-protocol-latency", options.native_protocol_latency]
                 else:
                     host_id = int(role[-1])
                     command += [
@@ -280,6 +308,37 @@ def main():
             require(total > 0, "the fabric saw no requests")
             require(switch.get("idle") and switch.get("requests") == switch.get("responses") == total, "switch request/response accounting mismatch")
             require(device.get("idle") and device.get("accepted") == device.get("completed") == total, "device request/response accounting mismatch")
+            if options.device_backend == "simcxl":
+                native = results["device"].get("native")
+                require(isinstance(native, dict) and native.get("backend") == "simcxl",
+                        "device did not report its native SimCXL backend")
+                require(native.get("cpu_count") == 0 and native.get("guest_os") is False,
+                        "native memory device must not contain a CPU or guest OS")
+                require(native.get("native_drain_complete") is True
+                        and native.get("transport_quiesced") is True
+                        and native.get("native_drain_method") == "m5.drain",
+                        "native memory device did not finish its post-stop local media drain")
+                require(native.get("native_drain_start_tick") == results["device"]["tick"]
+                        and native.get("native_drain_end_tick", -1) >= results["device"]["tick"],
+                        "native drain timing is inconsistent with the common fabric stop")
+                counters = native.get("controller", {})
+                require(counters.get("reqSendSucceed") == counters.get("rspSendSucceed")
+                        == device.get("backend_requests") == device.get("backend_responses")
+                        == total, "native Type-3 controller did not process every fabric transaction")
+                channels = native.get("channels", [])
+                expected_channels = 2 if options.native_media == "ddr" and options.native_mode == "asic" else 1
+                require(len(channels) == expected_channels,
+                        "native media channel count differs from its SimCXL configuration")
+                require(sum(channel.get("read_requests", 0) + channel.get("write_requests", 0)
+                            for channel in channels) == total,
+                        "native media request accounting mismatch")
+                require(all(channel.get("read_requests", 0) + channel.get("write_requests", 0) > 0
+                            for channel in channels), "a native media channel saw no traffic")
+                if options.native_media == "ddr":
+                    require(all(channel.get("media_read_bursts", 0)
+                                + channel.get("media_write_bursts", 0) > 0
+                                for channel in channels),
+                            "a native DDR channel issued no real DRAM commands")
             for field in ("partition_reads", "partition_writes"):
                 values = device.get(field, [])
                 require(len(values) == 2 and all(value > 0 for value in values), f"both isolated partitions need nonzero {field}")

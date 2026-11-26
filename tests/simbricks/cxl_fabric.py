@@ -8,6 +8,9 @@ hidden latency to the explicit first-read timing example.
 import argparse
 import json
 from pathlib import Path
+import sys
+
+from cxl_fabric_runner import add_backend_arguments, expected_first_response
 
 import m5
 from m5.params import Latency
@@ -40,7 +43,7 @@ parser.add_argument("--queue-depth", type=int, default=8)
 parser.add_argument("--ring-entries", type=int, default=64)
 parser.add_argument("--sync-interval", default="10ns")
 parser.add_argument("--transactions", type=int, default=16)
-parser.add_argument("--stop-tick", type=int, default=20000000)
+parser.add_argument("--stop-tick", type=int, default=None)
 parser.add_argument("--pause-wall-ms", type=int, default=0)
 parser.add_argument("--wall-timeout-ms", type=int, default=30000)
 parser.add_argument("--stop-file", default="")
@@ -49,7 +52,14 @@ parser.add_argument("--external-stop", action="store_true")
 parser.add_argument("--fault", choices=("wrong-host", "outside-window"), default=None,
                     help="Test-only fault injection into host0")
 parser.add_argument("--no-sync", action="store_true")
+add_backend_arguments(parser)
 args = parser.parse_args()
+if args.stop_tick is None:
+    args.stop_tick = 50000000 if args.device_backend == "simcxl" else 20000000
+if args.native_queue_size is not None and args.native_queue_size < 1:
+    parser.error("native-queue-size must be positive")
+if args.device_backend == "simcxl" and args.native_media == "ddr" and args.native_mode == "asic" and args.transactions < 3:
+    parser.error("native DDR5 channel coverage requires at least 3 transactions")
 m5.ticks.setGlobalFrequency("1ps")
 m5.ticks.fixGlobalFrequency()
 sync_interval_ps = Latency(args.sync_interval).getValue()
@@ -86,6 +96,7 @@ common = dict(
 system = System(mem_mode="timing", cache_line_size=64)
 system.voltage_domain = VoltageDomain(voltage="1V")
 system.clk_domain = SrcClockDomain(clock="1GHz", voltage_domain=system.voltage_domain)
+native_backend = None
 if args.role == "host":
     system.mem_ranges = [AddrRange(BASE, size=SIZE)]
     system.fabric = CXLHostAdapter(
@@ -102,10 +113,8 @@ if args.role == "host":
         window_size="16MiB",
         transactions=args.transactions,
         first_request="100ns",
-        burst_start="500ns",
-        expected_first_response=(
-            f"{220 + 10 * args.host_id}ns" if args.queue_depth >= 2 else "0ps"
-        ),
+        burst_start="1us" if args.device_backend == "simcxl" else "500ns",
+        expected_first_response=f"{expected_first_response(args.queue_depth, args.host_id, args) or 0}ps",
         require_retry=args.transactions > args.queue_depth,
         pause_wall_ms=args.pause_wall_ms,
     )
@@ -136,12 +145,20 @@ else:
         send_latency="10ns",
         **common,
     )
-    # At the 12.8GiB/s default, a 64-byte transfer occupies <5ns; the two
-    # initial requests arrive 10ns apart. Request-to-response latency is 30ns.
-    system.memory = SimpleMemory(
-        range=system.mem_ranges[0], latency="30ns", latency_var="0ns"
-    )
-    system.fabric.mem_side = system.memory.port
+    if args.device_backend == "simcxl":
+        sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "configs/simbricks"))
+        from cxl_native_backend import configure_native_type3
+        native_backend = configure_native_type3(
+            system, system.fabric, backend_base=0, capacity_bytes=HOSTS * SIZE,
+            is_asic=args.native_mode == "asic", media=args.native_media,
+            memory_latency="30ns", queue_size=args.native_queue_size,
+        )
+    else:
+        # Preserve the original direct-memory calibration path and oracle.
+        system.memory = SimpleMemory(
+            range=system.mem_ranges[0], latency="30ns", latency_var="0ns"
+        )
+        system.fabric.mem_side = system.memory.port
 
 root = Root(full_system=False, system=system)
 m5.instantiate()
@@ -153,6 +170,8 @@ def write_status():
         "tick": int(m5.curTick()),
         "fabric": json.loads(system.fabric.result()),
     }
+    if native_backend is not None:
+        status["native_backend"] = native_backend.result()
     temporary = output / "status.json.tmp"
     temporary.write_text(json.dumps(status, sort_keys=True) + "\n")
     temporary.replace(output / "status.json")
@@ -171,6 +190,7 @@ while True:
     ):
         break
 cause = event.getCause()
+fabric_stop_tick = int(m5.curTick())
 if args.external_stop and cause != "CXL fabric coordinated stop":
     raise RuntimeError(f"Unexpected external stop at {m5.curTick()}: {cause}")
 if not args.stop_file and (
@@ -180,15 +200,21 @@ if not args.stop_file and (
 result = {
     "role": args.role,
     "host": args.host_id if args.role == "host" else None,
-    "stop_tick": int(m5.curTick()),
+    "stop_tick": fabric_stop_tick,
     "cause": cause,
     "queue_depth": args.queue_depth,
     "ring_entries": args.ring_entries,
     "sync_interval_ps": sync_interval_ps,
-    "model": json.loads(system.fabric.result()),
+    "device_backend": args.device_backend,
 }
 if args.role == "host":
     result["tester"] = json.loads(system.tester.result())
+if native_backend is not None:
+    native_backend.drain_after_stop(stop_cause=cause, sources_stopped=True)
+    m5.stats.dump()
+    result["native_backend"] = native_backend.result()
+    result["drain_end_tick"] = int(m5.curTick())
+result["model"] = json.loads(system.fabric.result())
 (output / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 print(PREFIX + json.dumps(result, sort_keys=True), flush=True)
 print(PASS, flush=True)

@@ -547,6 +547,7 @@ MemoryDevice::MemoryDevice(const CXLMemoryDeviceParams &p)
       windowBase(p.window_base), partitionSize(p.size_per_host),
       hostCount(p.host_count), depth(p.queue_depth),
       requestLatency(p.request_latency), responseLatency(p.response_latency),
+      requireCxlResponse(p.require_cxl_response),
       sendLatency(p.send_latency), requestorId(p.system->getRequestorId(this)),
       partitionReads(hostCount, 0), partitionWrites(hostCount, 0),
       issueEvent([this] { issueRequests(); }, name() + ".backend_issue"),
@@ -621,6 +622,7 @@ MemoryDevice::issueRequests()
             return;
         }
         if (!memSide.sendTimingReq(op.packet)) {
+            ++backendRequestRejects;
             backendBlocked = true;
             return;
         }
@@ -636,6 +638,7 @@ MemoryDevice::backendRetry()
 {
     panic_if(!backendBlocked || requestQueue.empty(),
              "%s: unexpected backend request retry", name());
+    ++backendRetryCallbacks;
     backendBlocked = false;
     if (!issueEvent.scheduled())
         schedule(issueEvent, std::max(curTick(),
@@ -655,18 +658,27 @@ MemoryDevice::backendResponse(PacketPtr pkt)
              pkt->getAddr() != op.backendAddress ||
              pkt->getSize() != op.request.length,
              "%s: malformed/duplicate backend response", name());
+    const MemCmd expectedCxlResponse = type(op.request) == ReadReq ?
+        MemCmd::S2MDRS : MemCmd::S2MNDR;
+    panic_if(requireCxlResponse && pkt->cxl_cmd != expectedCxlResponse,
+             "%s: backend returned CXL marker %s for %s; expected %s",
+             name(), pkt->cxl_cmd.toString(), pkt->cmdString(),
+             expectedCxlResponse.toString());
+    // SimpleMemory and other ordinary gem5 backends do not convert the
+    // separate CXL marker. Strict native mode must observe that conversion
+    // from the actual Type-3 controller rather than synthesizing it here.
+    if (!requireCxlResponse)
+        pkt->cxl_cmd = expectedCxlResponse;
     pkt->popSenderState();
     delete state;
     op.returned = true;
     op.response = op.request;
     op.response.status = 0;
     if (type(op.request) == ReadReq) {
-        pkt->cxl_cmd = MemCmd::S2MDRS;
         setType(op.response, ReadResp);
         std::memcpy(op.response.data, pkt->getConstPtr<uint8_t>(),
                     op.response.length);
     } else {
-        pkt->cxl_cmd = MemCmd::S2MNDR;
         setType(op.response, WriteResp);
         std::memset(op.response.data, 0, sizeof(op.response.data));
     }
@@ -743,6 +755,10 @@ MemoryDevice::result() const
         << ",\"response_queue\":" << responseQueue.size()
         << ",\"backend_requests\":" << backendRequests
         << ",\"backend_responses\":" << backendResponses
+        << ",\"backend_request_rejects\":" << backendRequestRejects
+        << ",\"backend_retry_callbacks\":" << backendRetryCallbacks
+        << ",\"require_cxl_response\":" <<
+           (requireCxlResponse ? "true" : "false")
         << ",\"partition_reads\":[";
     for (unsigned i = 0; i < hostCount; ++i)
         out << (i ? "," : "") << partitionReads[i];

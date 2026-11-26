@@ -75,7 +75,8 @@ unsigned
 Fabric::addLink(const std::string &socket, const std::string &shm,
                 bool listen, uint32_t localRole, uint32_t peerRole)
 {
-    fatal_if(started || socket.empty(), "%s: invalid/late link", name());
+    fatal_if(started || quiesced || socket.empty(),
+             "%s: invalid/late link", name());
     auto l = std::make_unique<Link>();
     l->socket = socket;
     l->shmPath = shm.empty() ? socket + ".shm" : shm;
@@ -148,6 +149,8 @@ Fabric::init()
 void
 Fabric::startup()
 {
+    fatal_if(started || quiesced,
+             "%s: cannot start or restart an active/quiesced fabric", name());
     fatal_if(sim_clock::Frequency != 1000000000000ULL,
              "%s: CXL fabric requires 1ps ticks", name());
     origin = curTick();
@@ -162,6 +165,7 @@ Tick Fabric::now() const { return curTick() - origin; }
 bool
 Fabric::reserveTx(unsigned index)
 {
+    panic_if(quiesced, "%s: transmission after terminal quiesce", name());
     auto &l = *links.at(index);
     if (!l.credits) return false;
     --l.credits;
@@ -172,6 +176,7 @@ Fabric::reserveTx(unsigned index)
 void
 Fabric::sendReserved(unsigned index, const Message &message)
 {
+    panic_if(quiesced, "%s: transmission after terminal quiesce", name());
     auto &l = *links.at(index);
     panic_if(!l.reserved || type(message) < ReadReq || type(message) > WriteResp,
              "%s: invalid/unreserved data transmission", name());
@@ -184,6 +189,7 @@ Fabric::sendReserved(unsigned index, const Message &message)
 void
 Fabric::releaseRx(unsigned index)
 {
+    panic_if(quiesced, "%s: receive release after terminal quiesce", name());
     auto &l = *links.at(index);
     panic_if(!l.rxUsed, "%s: receive credit released twice", name());
     --l.rxUsed;
@@ -198,6 +204,7 @@ Fabric::releaseRx(unsigned index)
 bool
 Fabric::flush()
 {
+    panic_if(quiesced, "%s: output flush after terminal quiesce", name());
     bool progress = false;
     for (unsigned i = 0; i < links.size(); ++i) {
         auto &l = *links[i];
@@ -225,6 +232,7 @@ Fabric::flush()
 bool
 Fabric::pump()
 {
+    panic_if(quiesced, "%s: receive poll after terminal quiesce", name());
     bool progress = false;
     // Fair: consume at most a bounded ringful from one input per pass.
     for (unsigned i = 0; i < links.size(); ++i) {
@@ -272,6 +280,7 @@ Fabric::pump()
 bool
 Fabric::publishSync()
 {
+    panic_if(quiesced, "%s: synchronization after terminal quiesce", name());
     if (!sync) return false;
     bool progress = false;
     for (auto &ptr : links) {
@@ -386,6 +395,7 @@ Fabric::processGate()
 void
 Fabric::pollFunctional()
 {
+    panic_if(quiesced, "%s: functional poll after terminal quiesce", name());
     panic_if(sync, "%s: functional poll with synchronization enabled", name());
     const auto start = Clock::now();
     while (!pump()) {
@@ -398,12 +408,33 @@ Fabric::pollFunctional()
     flushBlocking();
 }
 
+void
+Fabric::quiesceTransport()
+{
+    // Called from Python only after the final top-level simulate() returns.
+    // Keep the mappings alive for normal destruction, but never wait on a
+    // peer again while m5.drain() runs this process's remaining DDR events.
+    panic_if(!started || quiesced || dispatching ||
+             !modelIdle() || !transportIdle(),
+             "%s: terminal quiesce requires a started, idle fabric", name());
+    for (const auto &l : links) {
+        panic_if(l->credits != l->peerDepth,
+                 "%s: terminal quiesce with outstanding peer credits", name());
+    }
+    if (syncEvent.scheduled()) deschedule(syncEvent);
+    if (gateEvent.scheduled()) deschedule(gateEvent);
+    if (stopEvent.scheduled()) deschedule(stopEvent);
+    started = false;
+    quiesced = true;
+}
+
 bool
 Fabric::transportIdle() const
 {
     if (!staged.empty()) return false;
     for (const auto &l : links)
-        if (!l->pending.empty() || l->rxUsed || l->reserved) return false;
+        if (!l->pending.empty() || l->rxUsed || l->reserved ||
+            l->credits != l->peerDepth) return false;
     return true;
 }
 
@@ -447,6 +478,7 @@ Fabric::transportJson() const
 {
     std::ostringstream out;
     out << "{\"sync\":" << (sync ? "true" : "false")
+        << ",\"quiesced\":" << (quiesced ? "true" : "false")
         << ",\"gate_events\":" << gateCount << ",\"links\":[";
     for (unsigned i = 0; i < links.size(); ++i) {
         if (i) out << ',';

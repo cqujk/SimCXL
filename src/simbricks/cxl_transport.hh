@@ -84,6 +84,7 @@ class Fabric : public SimObject
     const uint64_t wallTimeoutMs;
     Tick origin = 0;
     bool started = false, dispatching = false, stopScheduled = false;
+    bool quiesced = false;
     uint64_t gateCount = 0;
     std::vector<std::unique_ptr<Link>> links;
     std::vector<Staged> staged;
@@ -125,6 +126,8 @@ class Fabric : public SimObject
     void init() override;
     void startup() override;
     void pollFunctional();
+    /** Terminal, idle-only teardown before draining local backend events. */
+    void quiesceTransport();
     virtual std::string result() const = 0;
 };
 

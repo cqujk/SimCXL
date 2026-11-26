@@ -175,6 +175,24 @@ CXLMemCtrl::CXLRequestPort::reqQueueFull() const
 bool
 CXLMemCtrl::CXLRequestPort::recvTimingResp(PacketPtr pkt)
 {
+    // The memory media has already made the ordinary gem5 response.
+    // Complete only the separate CXL command here; makeCXLResponse()
+    // would incorrectly attempt to make the ordinary response twice.
+    // Leave packets without an M2S marker unchanged for legacy users.
+    if (pkt->cxl_cmd == MemCmd::M2SReq) {
+        panic_if(!pkt->isResponse() || !pkt->isRead() || pkt->isWrite() ||
+                 pkt->isError(),
+                 "CXL read request returned incompatible response %s",
+                 pkt->cmdString());
+        pkt->cxl_cmd = MemCmd::S2MDRS;
+    } else if (pkt->cxl_cmd == MemCmd::M2SRwD) {
+        panic_if(!pkt->isResponse() || !pkt->isWrite() || pkt->isRead() ||
+                 pkt->isError(),
+                 "CXL write request returned incompatible response %s",
+                 pkt->cmdString());
+        pkt->cxl_cmd = MemCmd::S2MNDR;
+    }
+
     // all checks are done when the request is accepted on the response
     // side, so we are guaranteed to have space for the response
     DPRINTF(CXLMemCtrl, "recvTimingResp: %s addr 0x%x\n",

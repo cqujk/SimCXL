@@ -9,6 +9,10 @@ CXL-DMSim has been integrated into this work.
 For the SimBricks adapter port that retains gem5 23.1, including build commands,
 two-node full-system examples and validation, see [SimBricks 23.1 integration](doc/simbricks-23.1.md).
 
+For the standalone CXL device that reuses the original SimCXL Type-3
+controller and DDR path without a CPU or guest OS, see
+[native Type-3 iteration](doc/simbricks-cxl-native-type3.md).
+
 SimCXL currently supports CXL protocols as follows:
 - CXL.io: Supports both Classic and Ruby subsystems.
 - CXL.cache: Supports Ruby subsystem only.

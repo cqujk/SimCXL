@@ -22,11 +22,15 @@ from cxl_fabric_runner import (
     PASS,
     PREFIX,
     ROLES,
+    add_backend_arguments,
+    backend_arguments,
+    is_native,
     minimum_ring,
     read_trace,
     tail,
     validate_initial_trace,
     validate_models,
+    validate_native_backend,
     validate_tester,
     wait_until,
 )
@@ -43,7 +47,7 @@ def terminate(processes):
         process.wait()
 
 
-def main():
+def main(argv=None):
     repo = Path(__file__).resolve().parents[2]
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gem5", type=Path, default=repo / "build/X86/gem5.opt")
@@ -51,10 +55,17 @@ def main():
                         default=repo / "output/validation/cxl-fabric-coordinated-stop")
     parser.add_argument("--queue-depth", type=int, default=2)
     parser.add_argument("--transactions", type=int, default=16)
-    parser.add_argument("--minimum-tick", type=int, default=20000000)
+    parser.add_argument("--minimum-tick", type=int, default=None)
     parser.add_argument("--stop-lead-ticks", type=int, default=1000000000)
     parser.add_argument("--timeout", type=float, default=120.0)
-    args = parser.parse_args()
+    add_backend_arguments(parser)
+    args = parser.parse_args(argv)
+    if args.minimum_tick is None:
+        args.minimum_tick = 50000000 if is_native(args) else 20000000
+    if args.native_queue_size is not None and args.native_queue_size < 1:
+        parser.error("native-queue-size must be positive")
+    if is_native(args) and args.native_media == "ddr" and args.native_mode == "asic" and args.transactions < 3:
+        parser.error("native DDR5 channel coverage requires at least 3 transactions")
     if not 1 <= args.queue_depth <= 256 or not 1 <= args.transactions <= 1024:
         parser.error("queue-depth must be [1,256]; transactions must be [1,1024]")
     if args.minimum_tick < 20000000 or args.stop_lead_ticks < 1000000000:
@@ -89,6 +100,9 @@ def main():
             "minimum_observed_tick": args.minimum_tick,
             "stop_lead_ticks": args.stop_lead_ticks,
             "stop_file": str(stop_file),
+            "device_backend": args.device_backend,
+            "native_mode": args.native_mode if is_native(args) else None,
+            "native_media": args.native_media if is_native(args) else None,
         }
         (output / "topology.json").write_text(json.dumps(topology, indent=2) + "\n")
         try:
@@ -106,6 +120,7 @@ def main():
                            f"--stop-file={stop_file}", "--external-stop",
                            "--status-interval-ticks=1000000",
                            f"--wall-timeout-ms={int(args.timeout * 1000)}"]
+                command.extend(backend_arguments(args))
                 if role.startswith("host"):
                     command.append(f"--host-id={role[-1]}")
                 commands[role] = command
@@ -132,7 +147,10 @@ def main():
                     for status in statuses.values()
                 ):
                     snapshots = {role: {"model": value["fabric"]} for role, value in statuses.items()}
+                    if "native_backend" in statuses["device"]:
+                        snapshots["device"]["native_backend"] = statuses["device"]["native_backend"]
                     validate_models(snapshots, args.transactions, args.queue_depth)
+                    validate_native_backend(snapshots, args.transactions, args, final=False)
                     stop_tick = max(status["tick"] for status in statuses.values()) + args.stop_lead_ticks
                     (output / "pre-stop-status.json").write_text(json.dumps(statuses, indent=2) + "\n")
                     temporary = output / "common.stop.tmp"
@@ -173,11 +191,12 @@ def main():
             raise RuntimeError(f"{role}: did not stop at the agreed Tick/cause: {result}")
         if role.startswith("host"):
             validate_tester(result.get("tester", {}), int(role[-1]), args.transactions,
-                            stop_tick, args.queue_depth)
+                            stop_tick, args.queue_depth, args)
         results[role] = result
         traces[role] = read_trace(output / role / "fabric.jsonl")
     validate_models(results, args.transactions, args.queue_depth)
-    validate_initial_trace(traces, args.queue_depth)
+    validate_native_backend(results, args.transactions, args)
+    validate_initial_trace(traces, args.queue_depth, args)
     verified = {
         "verified": True,
         "common_stop_tick": stop_tick,
@@ -188,6 +207,7 @@ def main():
     (output / "verified.json").write_text(json.dumps(verified, indent=2, sort_keys=True) + "\n")
     print(json.dumps({"stop_tick": stop_tick, "roles": list(ROLES), "verified": True}))
     print("SIMBRICKS CXL FABRIC COORDINATED STOP PASS")
+    return verified
 
 
 if __name__ == "__main__":
