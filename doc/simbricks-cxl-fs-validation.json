@@ -1,0 +1,1809 @@
+{
+  "date": "2026-11-26",
+  "full_linux_guest_pass": false,
+  "full_linux_coordinated_stop_validated": false,
+  "runs": [
+    {
+      "directory": "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2",
+      "passed": false,
+      "elapsed_seconds": 93.05795069897431,
+      "error": "TimeoutError: full-system fabric did not finish before the wall-clock deadline",
+      "cpu": "TIMING",
+      "synchronized": true,
+      "commands": [
+        {
+          "role": "device",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/device",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "device",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-65xvkw8l",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "10ns",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "90000",
+            "--status-interval-ticks",
+            "100000000"
+          ]
+        },
+        {
+          "role": "switch",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/switch",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "switch",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-65xvkw8l",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "10ns",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "90000",
+            "--status-interval-ticks",
+            "100000000"
+          ]
+        },
+        {
+          "role": "host0",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/host0",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "0",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-65xvkw8l/host0.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "10ns",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "90000",
+            "--status-interval-ticks",
+            "100000000"
+          ]
+        },
+        {
+          "role": "host1",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/host1",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "1",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-65xvkw8l/host1.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "10ns",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "90000",
+            "--status-interval-ticks",
+            "100000000"
+          ]
+        }
+      ],
+      "nodes": {
+        "host0": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 71368,
+            "responses_sent_to_host": 71368,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "host1": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 71382,
+            "responses_sent_to_host": 71382,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "switch": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "switch",
+            "tick": 107100000000,
+            "fabric": {
+              "host_count": 2,
+              "requests": 142750,
+              "responses": 142750,
+              "reads": 71532,
+              "writes": 71218,
+              "outstanding": 0,
+              "queued": 0,
+              "arbitrations": 285500,
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 19160912,
+                "links": [
+                  {
+                    "sent": 71368,
+                    "received": 71368,
+                    "sync_sent": 10671579,
+                    "sync_received": 10658858,
+                    "credit_sent": 71368,
+                    "credit_received": 71368,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 71382,
+                    "received": 71382,
+                    "sync_sent": 10672579,
+                    "sync_received": 10658534,
+                    "credit_sent": 71382,
+                    "credit_received": 71382,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 142750,
+                    "received": 142750,
+                    "sync_sent": 10633826,
+                    "sync_received": 10688819,
+                    "credit_sent": 142750,
+                    "credit_received": 142750,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "device": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "device",
+            "tick": 107100000000,
+            "fabric": {
+              "host_count": 2,
+              "accepted": 142750,
+              "completed": 142750,
+              "inflight": 0,
+              "request_queue": 0,
+              "response_queue": 0,
+              "backend_requests": 142750,
+              "backend_responses": 142750,
+              "partition_reads": [
+                35759,
+                35773
+              ],
+              "partition_writes": [
+                35609,
+                35609
+              ],
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 10823759,
+                "links": [
+                  {
+                    "sent": 142750,
+                    "received": 142750,
+                    "sync_sent": 10688820,
+                    "sync_received": 10633825,
+                    "credit_sent": 142750,
+                    "credit_received": 142750,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "directory": "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1",
+      "passed": false,
+      "elapsed_seconds": 183.08600809701602,
+      "error": "TimeoutError: full-system fabric did not finish before the wall-clock deadline",
+      "cpu": "KVM",
+      "synchronized": false,
+      "commands": [
+        {
+          "role": "device",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/device",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "device",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-sy7x4f_3",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "180000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "switch",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/switch",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "switch",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-sy7x4f_3",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "180000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "host0",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/host0",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "0",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-sy7x4f_3/host0.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "KVM",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "180000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "host1",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/host1",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "1",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-sy7x4f_3/host1.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "KVM",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "180000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-sync"
+          ]
+        }
+      ],
+      "nodes": {
+        "host0": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 827380,
+            "responses_sent_to_host": 827380,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "host1": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 833706,
+            "responses_sent_to_host": 833706,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "switch": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "switch",
+            "tick": 59974100000000,
+            "fabric": {
+              "host_count": 2,
+              "requests": 1661086,
+              "responses": 1661086,
+              "reads": 560764,
+              "writes": 1100322,
+              "outstanding": 0,
+              "queued": 0,
+              "arbitrations": 3322172,
+              "idle": true,
+              "transport": {
+                "sync": false,
+                "gate_events": 59974101,
+                "links": [
+                  {
+                    "sent": 827380,
+                    "received": 827380,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 827380,
+                    "credit_received": 827380,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 833706,
+                    "received": 833706,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 833706,
+                    "credit_received": 833706,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 1661086,
+                    "received": 1661086,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 1661086,
+                    "credit_received": 1661086,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "device": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "device",
+            "tick": 76545300000000,
+            "fabric": {
+              "host_count": 2,
+              "accepted": 1661086,
+              "completed": 1661086,
+              "inflight": 0,
+              "request_queue": 0,
+              "response_queue": 0,
+              "backend_requests": 1661086,
+              "backend_responses": 1661086,
+              "partition_reads": [
+                280382,
+                280382
+              ],
+              "partition_writes": [
+                546998,
+                553324
+              ],
+              "idle": true,
+              "transport": {
+                "sync": false,
+                "gate_events": 76545301,
+                "links": [
+                  {
+                    "sent": 1661086,
+                    "received": 1661086,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 1661086,
+                    "credit_received": 1661086,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "directory": "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2",
+      "passed": false,
+      "elapsed_seconds": 123.21540842301329,
+      "error": "RuntimeError: host1 exited before coordinated stop (rc=-6); inspect its host.log",
+      "cpu": "KVM",
+      "synchronized": false,
+      "commands": [
+        {
+          "role": "device",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/device",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "device",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-z8j8cdo3",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "300000",
+            "--status-interval-ticks",
+            "10000000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "switch",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/switch",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "switch",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-z8j8cdo3",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "300000",
+            "--status-interval-ticks",
+            "10000000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "host0",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/host0",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "0",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-z8j8cdo3/host0.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "KVM",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "300000",
+            "--status-interval-ticks",
+            "10000000000",
+            "--no-sync"
+          ]
+        },
+        {
+          "role": "host1",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/host1",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "1",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-z8j8cdo3/host1.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "KVM",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-functional-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "10ns",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "300000",
+            "--status-interval-ticks",
+            "10000000000",
+            "--no-sync"
+          ]
+        }
+      ],
+      "nodes": {
+        "host0": {
+          "returncode": -6,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [
+            "src/cpu/kvm/base.cc:1057: panic: KVM: Internal error (suberror: 1)"
+          ],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1.",
+            "SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=2"
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 1705850,
+            "responses_sent_to_host": 1705850,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "host1": {
+          "returncode": -6,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [
+            "src/cpu/kvm/base.cc:1057: panic: KVM: Internal error (suberror: 1)"
+          ],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1.",
+            "SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=1, Nodes=2"
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 1705852,
+            "responses_sent_to_host": 1705852,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "switch": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "switch",
+            "tick": 110750000000000,
+            "fabric": {
+              "host_count": 2,
+              "requests": 3411702,
+              "responses": 3411702,
+              "reads": 694424,
+              "writes": 2717278,
+              "outstanding": 0,
+              "queued": 0,
+              "arbitrations": 6823404,
+              "idle": true,
+              "transport": {
+                "sync": false,
+                "gate_events": 110750001,
+                "links": [
+                  {
+                    "sent": 1705850,
+                    "received": 1705850,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 1705850,
+                    "credit_received": 1705850,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 1705852,
+                    "received": 1705852,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 1705852,
+                    "credit_received": 1705852,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 3411702,
+                    "received": 3411702,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 3411702,
+                    "credit_received": 3411702,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "device": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:29:42"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "device",
+            "tick": 123790000000000,
+            "fabric": {
+              "host_count": 2,
+              "accepted": 3411702,
+              "completed": 3411702,
+              "inflight": 0,
+              "request_queue": 0,
+              "response_queue": 0,
+              "backend_requests": 3411702,
+              "backend_responses": 3411702,
+              "partition_reads": [
+                347211,
+                347213
+              ],
+              "partition_writes": [
+                1358639,
+                1358639
+              ],
+              "idle": true,
+              "transport": {
+                "sync": false,
+                "gate_events": 123790001,
+                "links": [
+                  {
+                    "sent": 3411702,
+                    "received": 3411702,
+                    "sync_sent": 0,
+                    "sync_received": 0,
+                    "credit_sent": 3411702,
+                    "credit_received": 3411702,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "directory": "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1",
+      "passed": false,
+      "elapsed_seconds": 217.2994311109942,
+      "error": "RuntimeError: host0 exited before coordinated stop (rc=-6); inspect its host.log",
+      "cpu": "TIMING",
+      "synchronized": true,
+      "commands": [
+        {
+          "role": "device",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/device",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "device",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-e1va3vfg",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "switch",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/switch",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "switch",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-e1va3vfg",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "host0",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/host0",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "0",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-e1va3vfg/host0.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "host1",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/host1",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "1",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-e1va3vfg/host1.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe1/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        }
+      ],
+      "nodes": {
+        "host0": {
+          "returncode": -6,
+          "build": [
+            "Nov 26 2026 00:39:39"
+          ],
+          "panic_or_fatal": [
+            "src/simbricks/cxl_models.cc:116: panic: panic condition pkt->isLLSC() || pkt->isAtomicOp() || pkt->isLockedRMW() || pkt->req->isLockedRMW() || (pkt->isRead() && pkt->isWrite()) occurred: board.cxl_adapter: CXL atomics/LLSC/locked RMW are not implemented"
+          ],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 97732,
+            "responses_sent_to_host": 97732,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "host1": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:39:39"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": false,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "Booting paravirtualized kernel on bare hardware",
+            "clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 1910969940391419 ns",
+            "setup_percpu: NR_CPUS:8192 nr_cpumask_bits:1 nr_cpu_ids:1 nr_node_ids:2",
+            "percpu: Embedded 54 pages/cpu s182040 r8192 d30952 u2097152",
+            "Kernel command line: earlyprintk=ttyS0 console=ttyS0 lpj=7999923 root=/dev/sda1 disk_device=/dev/sda1 idle=nomwait",
+            "Unknown kernel command line parameters \"disk_device=/dev/sda1\", will be passed to user space.",
+            "Fallback order for Node 0: 0 1 ",
+            "Fallback order for Node 1: 1 0 ",
+            "Built 2 zonelists, mobility grouping on.  Total pages: 131998",
+            "Policy zone: Normal",
+            "mem auto-init: stack:off, heap alloc:off, heap free:off",
+            "software IO TLB: area num 1."
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 97443,
+            "responses_sent_to_host": 97443,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "switch": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:39:39"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "switch",
+            "tick": 393500000000,
+            "fabric": {
+              "host_count": 2,
+              "requests": 195175,
+              "responses": 195175,
+              "reads": 97875,
+              "writes": 97300,
+              "outstanding": 0,
+              "queued": 0,
+              "arbitrations": 390350,
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 1646941,
+                "links": [
+                  {
+                    "sent": 97732,
+                    "received": 97732,
+                    "sync_sent": 359433,
+                    "sync_received": 374409,
+                    "credit_sent": 97732,
+                    "credit_received": 97724,
+                    "tx_credits": 0,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 97443,
+                    "received": 97443,
+                    "sync_sent": 359095,
+                    "sync_received": 376179,
+                    "credit_sent": 97443,
+                    "credit_received": 97443,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 195175,
+                    "received": 195175,
+                    "sync_sent": 353569,
+                    "sync_received": 359210,
+                    "credit_sent": 195175,
+                    "credit_received": 195175,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "device": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:39:39"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "device",
+            "tick": 393500000000,
+            "fabric": {
+              "host_count": 2,
+              "accepted": 195175,
+              "completed": 195175,
+              "inflight": 0,
+              "request_queue": 0,
+              "response_queue": 0,
+              "backend_requests": 195175,
+              "backend_responses": 195175,
+              "partition_reads": [
+                49082,
+                48793
+              ],
+              "partition_writes": [
+                48650,
+                48650
+              ],
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 670765,
+                "links": [
+                  {
+                    "sent": 195175,
+                    "received": 195175,
+                    "sync_sent": 359211,
+                    "sync_received": 353569,
+                    "credit_sent": 195175,
+                    "credit_received": 195167,
+                    "tx_credits": 0,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "directory": "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2",
+      "passed": false,
+      "elapsed_seconds": 603.0217581850011,
+      "error": "TimeoutError: full-system fabric did not finish before the wall-clock deadline",
+      "cpu": "TIMING",
+      "synchronized": true,
+      "commands": [
+        {
+          "role": "device",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/device",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "device",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-_udwjo4e",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "switch",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/switch",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_endpoint.py",
+            "--role",
+            "switch",
+            "--channel-dir",
+            "/tmp/simcxl-fs-fabric-_udwjo4e",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "host0",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/host0",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "0",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-_udwjo4e/host0.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        },
+        {
+          "role": "host1",
+          "argv": [
+            "/home/jiake/project/SimCXL-main/build/X86/gem5.opt",
+            "--listener-mode=off",
+            "-d",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/host1",
+            "/home/jiake/project/SimCXL-main/configs/simbricks/cxl_fs_host.py",
+            "--host-id",
+            "1",
+            "--socket",
+            "/tmp/simcxl-fs-fabric-_udwjo4e/host1.sock",
+            "--kernel",
+            "/home/jiake/project/SimCXL-main/vmlinux",
+            "--disk-image",
+            "/home/jiake/project/SimCXL-main/parsec.img",
+            "--cpu",
+            "TIMING",
+            "--dram-size",
+            "512MiB",
+            "--max-ticks",
+            "300000000000000",
+            "--boot-exits",
+            "1",
+            "--small-probe",
+            "--probe-binary",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/cxl-fabric-guest-probe",
+            "--stop-file",
+            "/home/jiake/project/SimCXL-main/output/validation/cxl-fs-timing-longlink-smallprobe2/stop.tick",
+            "--cxl-size",
+            "4MiB",
+            "--link-latency",
+            "1us",
+            "--sync-interval",
+            "1us",
+            "--send-latency",
+            "10ns",
+            "--queue-depth",
+            "8",
+            "--ring-entries",
+            "64",
+            "--wall-timeout-ms",
+            "600000",
+            "--status-interval-ticks",
+            "100000000",
+            "--no-trace"
+          ]
+        }
+      ],
+      "nodes": {
+        "host0": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:47:06"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": true,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "cxl_mem driver 0000:00:06.0: can't find IRQ for PCI INT A; probably buggy MP table",
+            "\t\tDevice memory base address: 0x104000000 Device memory size: 0x400000 (4MB)",
+            "\t\tThe device memory space is mem io",
+            "\t\tRegistered major device number: 500, minor device number: 0",
+            "\t\tThe device file /dev/cxl_mem0 has been created.",
+            "\t\t\t\t\tcxl_mem0 Memory Allocation Table",
+            "\t\t----------------------------------------------------",
+            "\t\tProcess PID\t\tStart Block Number\t\tPartition Size\t\tState",
+            "\t\t\t -1\t\t\t\t\t\t\t\t 0\t\t\t\t\t\t 1024\t\t\t\t\tFree",
+            "\t\t----------------------------------------------------",
+            "NET: Registered PF_PACKET protocol family",
+            "IPI shorthand broadcast: enabled"
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 99843,
+            "responses_sent_to_host": 99843,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "host1": {
+          "returncode": 1,
+          "build": [
+            "Nov 26 2026 00:47:06"
+          ],
+          "panic_or_fatal": [],
+          "last_status": null,
+          "numa1_registered": true,
+          "cxl_driver_detected": true,
+          "guest_roi_marker": false,
+          "guest_report": false,
+          "last_serial_lines": [
+            "cxl_mem driver 0000:00:06.0: can't find IRQ for PCI INT A; probably buggy MP table",
+            "\t\tDevice memory base address: 0x104000000 Device memory size: 0x400000 (4MB)",
+            "\t\tThe device memory space is mem io",
+            "\t\tRegistered major device number: 500, minor device number: 0",
+            "\t\tThe device file /dev/cxl_mem0 has been created.",
+            "\t\t\t\t\tcxl_mem0 Memory Allocation Table",
+            "\t\t----------------------------------------------------",
+            "\t\tProcess PID\t\tStart Block Number\t\tPartition Size\t\tState",
+            "\t\t\t -1\t\t\t\t\t\t\t\t 0\t\t\t\t\t\t 1024\t\t\t\t\tFree",
+            "\t\t----------------------------------------------------",
+            "NET: Registered PF_PACKET protocol family",
+            "IPI shorthand broadcast: enabled"
+          ],
+          "local_abstract_memory_ranges": {
+            "board.memory.mem_ctrl0.dram": "0:536870912:0:64",
+            "board.memory.mem_ctrl1.dram": "0:536870912:1:64"
+          },
+          "remote_window": {
+            "base": "4294967296",
+            "size": "4194304"
+          },
+          "peer_observed_wire": {
+            "requests_received_from_host": 99858,
+            "responses_sent_to_host": 99858,
+            "note": "peer link counters, not a direct HostAdapter result snapshot"
+          }
+        },
+        "switch": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:47:06"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "switch",
+            "tick": 859300000000,
+            "fabric": {
+              "host_count": 2,
+              "requests": 199701,
+              "responses": 199701,
+              "reads": 100872,
+              "writes": 98829,
+              "outstanding": 0,
+              "queued": 0,
+              "arbitrations": 399402,
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 3055171,
+                "links": [
+                  {
+                    "sent": 99843,
+                    "received": 99843,
+                    "sync_sent": 824457,
+                    "sync_received": 839540,
+                    "credit_sent": 99843,
+                    "credit_received": 99843,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 99858,
+                    "received": 99858,
+                    "sync_sent": 824022,
+                    "sync_received": 841270,
+                    "credit_sent": 99858,
+                    "credit_received": 99858,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  },
+                  {
+                    "sent": 199701,
+                    "received": 199701,
+                    "sync_sent": 817704,
+                    "sync_received": 824004,
+                    "credit_sent": 199701,
+                    "credit_received": 199701,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        },
+        "device": {
+          "returncode": -9,
+          "build": [
+            "Nov 26 2026 00:47:06"
+          ],
+          "panic_or_fatal": [],
+          "last_status": {
+            "role": "device",
+            "tick": 859300000000,
+            "fabric": {
+              "host_count": 2,
+              "accepted": 199701,
+              "completed": 199701,
+              "inflight": 0,
+              "request_queue": 0,
+              "response_queue": 0,
+              "backend_requests": 199701,
+              "backend_responses": 199701,
+              "partition_reads": [
+                50441,
+                50431
+              ],
+              "partition_writes": [
+                49402,
+                49427
+              ],
+              "idle": true,
+              "transport": {
+                "sync": true,
+                "gate_events": 1143957,
+                "links": [
+                  {
+                    "sent": 199701,
+                    "received": 199701,
+                    "sync_sent": 824005,
+                    "sync_received": 817703,
+                    "credit_sent": 199701,
+                    "credit_received": 199701,
+                    "tx_credits": 8,
+                    "rx_used": 0,
+                    "reserved": 0
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

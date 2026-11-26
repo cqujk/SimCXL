@@ -55,6 +55,14 @@ if env['CONF']['USE_SIMBRICKS']:
     Source('cur_tick.cc')
     SimObject('EthernetTest.py', sim_objects=['SimBricksEthernetTest'])
     Source('ethernet_test.cc')
+    SimObject('CXLFabric.py', sim_objects=['CXLHostAdapter', 'CXLSwitch',
+        'CXLMemoryDevice'])
+    Source('cxl_transport.cc')
+    Source('cxl_models.cc')
+    SimObject('CXLFabricTest.py', sim_objects=['SimBricksCXLFabricTest'])
+    Source('cxl_test.cc')
+    SimObject('CXLFabricFrontend.py', sim_objects=['CXLFabricFrontend'])
+    Source('cxl_frontend.cc')
 
 DebugFlag('SimBricks')
 DebugFlag('SimBricksSync')

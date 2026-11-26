@@ -23,5 +23,5 @@ scons build/X86/gem5.opt --linker=lld -j"$jobs" "$@" 2>&1 \
 # Existing build directories can retain a sparse Kconfig file while new
 # defaults are active. Check the resulting executable, which is authoritative.
 build/X86/gem5.opt -c \
-    'from m5.defines import buildEnv; from m5.objects import SimBricksEthernet, SimBricksMem, SimBricksPci, SimBricksEthernetTest; assert buildEnv["USE_SIMBRICKS"]; print("SIMBRICKS BUILD CHECK PASS")' \
+    'from m5.defines import buildEnv; from m5.objects import SimBricksEthernet, SimBricksMem, SimBricksPci, SimBricksEthernetTest, CXLHostAdapter, CXLSwitch, CXLMemoryDevice, CXLFabricFrontend, SimBricksCXLFabricTest; assert buildEnv["USE_SIMBRICKS"]; print("SIMBRICKS BUILD CHECK PASS")' \
     2>&1 | tee output/validation/simbricks-port/build-check.log

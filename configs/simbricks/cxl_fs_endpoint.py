@@ -1,0 +1,100 @@
+"""CPU-less CXL switch or memory endpoint for the Linux fabric example."""
+
+import argparse
+import json
+from pathlib import Path
+
+import m5
+from m5.objects import (
+    AddrRange, CXLMemoryDevice, CXLSwitch, IOXBar, Root, SimpleMemory,
+    SrcClockDomain, System, VoltageDomain,
+)
+from m5.util.convert import toMemorySize
+
+
+def write_json(path, value):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(value, indent=2) + "\n")
+    temporary.replace(path)
+
+
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--role", choices=("switch", "device"), required=True)
+parser.add_argument("--channel-dir", type=Path, required=True)
+parser.add_argument("--stop-file", type=Path, required=True)
+parser.add_argument("--hosts", type=int, default=2)
+parser.add_argument("--cxl-size", default="32MiB")
+parser.add_argument("--no-sync", dest="sync", action="store_false")
+parser.set_defaults(sync=True)
+parser.add_argument("--queue-depth", type=int, default=8)
+parser.add_argument("--ring-entries", type=int, default=64)
+parser.add_argument("--link-latency", default="10ns")
+parser.add_argument("--sync-interval", default="10ns")
+parser.add_argument("--send-latency", default="10ns")
+parser.add_argument("--route-latency", default="10ns")
+parser.add_argument("--memory-latency", default="30ns")
+parser.add_argument("--no-trace", action="store_true")
+parser.add_argument("--wall-timeout-ms", type=int, default=30000)
+parser.add_argument("--status-interval-ticks", type=int, default=100000000)
+options = parser.parse_args()
+if min(options.hosts, options.queue_depth, options.ring_entries,
+       options.wall_timeout_ms, options.status_interval_ticks) <= 0:
+    parser.error("host/queue/ring/time limits must be positive")
+outdir = Path(m5.options.outdir).resolve()
+outdir.mkdir(parents=True, exist_ok=True)
+system = System()
+system.voltage_domain = VoltageDomain()
+system.clk_domain = SrcClockDomain(clock="1GHz", voltage_domain=system.voltage_domain)
+system.mem_mode = "timing"
+common = {
+    "host_count": options.hosts,
+    "sync": options.sync,
+    "queue_depth": options.queue_depth,
+    "ring_entries": options.ring_entries,
+    "link_latency": options.link_latency,
+    "sync_interval": options.sync_interval,
+    "send_latency": options.send_latency,
+    "wall_timeout_ms": options.wall_timeout_ms,
+    "trace_path": "" if options.no_trace else str(outdir / "fabric.jsonl"),
+    "stop_file": str(options.stop_file),
+}
+if options.role == "switch":
+    system.fabric = CXLSwitch(
+        upstream_sockets=[str(options.channel_dir / f"host{i}.sock") for i in range(options.hosts)],
+        downstream_socket=str(options.channel_dir / "device.sock"),
+        window_size=options.cxl_size, route_latency=options.route_latency,
+        **common,
+    )
+else:
+    total_size = options.hosts * toMemorySize(options.cxl_size)
+    system.mem_ranges = [AddrRange(total_size)]
+    system.memory = SimpleMemory(range=system.mem_ranges[0], latency=options.memory_latency)
+    system.membus = IOXBar()
+    system.system_port = system.membus.cpu_side_ports
+    system.memory.port = system.membus.mem_side_ports
+    system.fabric = CXLMemoryDevice(
+        socket=str(options.channel_dir / "device.sock"),
+        shm_path=str(options.channel_dir / "device.shm"),
+        size_per_host=options.cxl_size,
+        request_latency="0ns", response_latency="0ns", **common,
+    )
+    system.fabric.mem_side = system.membus.cpu_side_ports
+root = Root(full_system=False, system=system)
+m5.instantiate()
+while True:
+    write_json(outdir / "status.json", {
+        "role": options.role, "tick": int(m5.curTick()),
+        "fabric": json.loads(system.fabric.result()),
+    })
+    event = m5.simulate(options.status_interval_ticks)
+    if event.getCause() == "CXL fabric coordinated stop":
+        break
+    if event.getCause() != "simulate() limit reached":
+        raise RuntimeError(f"unexpected fabric endpoint exit: {event.getCause()}")
+result = {
+    "role": options.role, "tick": int(m5.curTick()),
+    "stop_cause": event.getCause(), "fabric": json.loads(system.fabric.result()),
+}
+m5.stats.dump()
+write_json(outdir / "result.json", result)
+print("SIMBRICKS_CXL_FS_ENDPOINT_RESULT " + json.dumps(result, sort_keys=True), flush=True)

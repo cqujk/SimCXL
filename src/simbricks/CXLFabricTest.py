@@ -1,0 +1,25 @@
+"""Deterministic timing traffic source for the CXL fabric integration test."""
+
+from m5.params import Param, RequestPort
+from m5.proxy import Parent
+from m5.SimObject import PyBindMethod, SimObject
+
+
+class SimBricksCXLFabricTest(SimObject):
+    type = "SimBricksCXLFabricTest"
+    cxx_class = "gem5::simbricks::cxl::FabricTest"
+    cxx_header = "simbricks/cxl_test.hh"
+    cxx_exports = [PyBindMethod("result")]
+
+    system = Param.System(Parent.any, "System owning the requestor ID")
+    port = RequestPort("Port directly connected to a CXLHostAdapter")
+    host_id = Param.Unsigned(0, "Host-specific reference-data pattern")
+    base_address = Param.Addr(0x100000000, "Identical HPA window in each host")
+    window_size = Param.MemorySize("16MiB", "Host-visible address-window size")
+    transactions = Param.Unsigned(16, "Writes, then checked reads, per host")
+    first_request = Param.Latency("100ns", "Initial read injection time")
+    burst_start = Param.Latency("500ns", "Start of the outstanding write burst")
+    expected_first_response = Param.Latency("0ps", "Exact first response time; zero disables")
+    require_retry = Param.Bool(False, "Require at least one rejected timing request")
+    response_stall = Param.Latency("7ns", "Reject the first write response for this duration")
+    pause_wall_ms = Param.Unsigned(0, "Wall-clock pause after the first send")
