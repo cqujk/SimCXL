@@ -211,6 +211,18 @@ hostA/B 使用相同数值 HPA 和相同初始 Tag，检查不同 LD 的隔离�
 完整矩阵脚本现也包含 `transit` 用例；可使用 `--cases transit` 单独重现，
 这会产生七个模型进程。新增中间交换机不引入 FM。
 
+## CPU/缓存基准入口
+
+`scripts/run_simbricks_cxl_bench.py` 提供真实 gem5 SE CPU/cache 执行的
+STREAM-derived 四 kernel 和 lmbench-inspired 指针环，支持 local/near/far
+地址放置、原生 SimpleMemory/DDR 后端及双主机独立 LD 并发。
+单主机配置有五个模型进程，双主机有六个；连接和路由仍在启动前静态编译。
+当前通过验证的 CPU 为 TimingSimpleCPU，O3 因 SE 退出后原生排空未完成而禁用。
+
+方法、论文对照、复现命令与边界见
+[`simbricks-cxl-benchmarks.md`](simbricks-cxl-benchmarks.md)，
+实测汇总见 [`simbricks-cxl-benchmark-results.md`](simbricks-cxl-benchmark-results.md)。
+
 ## 后续扩展边界
 
 1. **交换微架构**：在逻辑路由/边缘转换之后替换输出调度和 Flit 传输，加入
