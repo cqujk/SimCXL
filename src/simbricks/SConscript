@@ -59,6 +59,11 @@ if env['CONF']['USE_SIMBRICKS']:
         'CXLMemoryDevice'])
     Source('cxl_transport.cc')
     Source('cxl_models.cc')
+    SimObject('CXLPbr.py', sim_objects=['CXLPbrHostAdapter',
+        'CXLStaticPbrSwitch', 'CXLPooledMemoryDevice'])
+    Source('cxl_pbr_host.cc')
+    Source('cxl_pbr_switch.cc')
+    Source('cxl_pbr_device.cc')
     SimObject('CXLFabricTest.py', sim_objects=['SimBricksCXLFabricTest'])
     Source('cxl_test.cc')
     SimObject('CXLFabricFrontend.py', sim_objects=['CXLFabricFrontend'])

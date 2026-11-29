@@ -14,7 +14,8 @@ namespace gem5::simbricks::cxl
 FabricTest::FabricTest(const SimBricksCXLFabricTestParams &p)
     : SimObject(p), port(name() + ".port", *this), hostId(p.host_id),
       baseAddress(p.base_address), windowSize(p.window_size),
-      transactions(p.transactions), firstRequest(p.first_request),
+      transactions(p.transactions), boundaryOffset(p.boundary_offset),
+      accessSize(p.access_size), firstRequest(p.first_request),
       burstStart(p.burst_start), expectedFirstResponse(p.expected_first_response),
       requireRetry(p.require_retry), responseStall(p.response_stall),
       pauseWallMs(p.pause_wall_ms),
@@ -29,6 +30,13 @@ FabricTest::FabricTest(const SimBricksCXLFabricTestParams &p)
     fatal_if(windowSize < (transactions + 2) * 64 ||
              baseAddress > MaxAddr - windowSize,
              "CXL test address window is too small or overflows");
+    fatal_if(!accessSize || accessSize > 64,
+             "CXL test access_size must be in [1,64]");
+    const Addr edgeSpan = ((transactions + 3) / 4 + 1) * 64;
+    fatal_if(boundaryOffset &&
+             (boundaryOffset % 64 || boundaryOffset < edgeSpan ||
+              boundaryOffset >= windowSize || windowSize - boundaryOffset < edgeSpan),
+             "CXL test boundary must leave room on both sides");
     fatal_if(!firstRequest || burstStart <= firstRequest,
              "CXL test requires a nonzero initial time before the burst");
 }
@@ -61,6 +69,14 @@ FabricTest::startup()
 Addr
 FabricTest::address(unsigned index) const
 {
+    if (boundaryOffset) {
+        const unsigned pair = index / 2;
+        if (pair & 1)
+            return index & 1 ? baseAddress + boundaryOffset + (pair / 2) * 64
+                : baseAddress + boundaryOffset - (pair / 2 + 1) * 64;
+        return index & 1 ? baseAddress + windowSize - (pair / 2 + 1) * 64
+            : baseAddress + (pair / 2 + 1) * 64;
+    }
     // The hosts use identical HPAs, including both ends of the CXL window.
     return index & 1 ? baseAddress + windowSize - (index / 2 + 1) * 64
                      : baseAddress + (index / 2 + 1) * 64;
@@ -107,14 +123,14 @@ FabricTest::drive()
             const unsigned index = phase == Phase::Writes ? writesSent : readsSent;
             pendingMetadata = {phase, index,
                                phase == Phase::Initial ? baseAddress : address(index)};
-            auto request = std::make_shared<Request>(pendingMetadata.address, 64,
+            auto request = std::make_shared<Request>(pendingMetadata.address, accessSize,
                                                      Request::Flags(), requestorId);
             request->setContext(hostId);
             pending = new Packet(request,
                                  phase == Phase::Writes ? MemCmd::WriteReq
                                                        : MemCmd::ReadReq);
             pending->allocate();
-            for (unsigned i = 0; i < 64; ++i)
+            for (unsigned i = 0; i < accessSize; ++i)
                 pending->getPtr<uint8_t>()[i] = phase == Phase::Writes
                     ? referenceByte(hostId, index, i) : 0;
         }
@@ -156,7 +172,7 @@ FabricTest::receive(PacketPtr packet)
     const auto found = outstanding.find(packet);
     panic_if(found == outstanding.end(), "CXL test received an unknown response");
     const Metadata metadata = found->second;
-    panic_if(packet->isError() || !packet->isResponse() || packet->getSize() != 64 ||
+    panic_if(packet->isError() || !packet->isResponse() || packet->getSize() != accessSize ||
              packet->getAddr() != metadata.address,
              "CXL test received an invalid/error response");
     panic_if((metadata.phase == Phase::Writes) != packet->isWrite(),
@@ -171,7 +187,7 @@ FabricTest::receive(PacketPtr packet)
     panic_if(responseWaiting, "CXL test received response before granting its retry");
     if (metadata.phase != Phase::Writes) {
         const auto *data = packet->getConstPtr<uint8_t>();
-        for (unsigned i = 0; i < 64; ++i) {
+        for (unsigned i = 0; i < accessSize; ++i) {
             const uint8_t expected = metadata.phase == Phase::Initial ? 0
                 : referenceByte(hostId, metadata.index, i);
             panic_if(data[i] != expected,
@@ -280,7 +296,7 @@ FabricTest::result() const
         out << "{\"kind\":\"" << r.kind << "\",\"phase\":\""
             << phaseName(r.metadata.phase) << "\",\"index\":" << r.metadata.index
             << ",\"tick\":" << r.tick << ",\"address\":" << r.metadata.address
-            << ",\"length\":64,\"checksum\":" << r.checksum << '}';
+            << ",\"length\":" << accessSize << ",\"checksum\":" << r.checksum << '}';
     }
     out << "]}";
     return out.str();

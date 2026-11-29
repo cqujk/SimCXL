@@ -5,6 +5,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <numeric>
 #include <sstream>
 #include <thread>
 #include <unistd.h>
@@ -28,9 +29,10 @@ bool expired(Clock::time_point start, uint64_t timeout)
 Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
                unsigned queue_depth, unsigned ring_entries, bool sync_,
                const std::string &trace_path, const std::string &stop_file,
-               Tick wall_timeout_ms)
+               Tick wall_timeout_ms, unsigned protocol_version)
     : SimObject(p), latency(link_latency), interval(sync_interval),
       depth(queue_depth), ringEntries(ring_entries), sync(sync_),
+      wireVersion(protocol_version), creditPools(protocol_version == 1 ? 1 : 4),
       stopFile(stop_file), wallTimeoutMs(wall_timeout_ms),
       syncEvent([this] { processSync(); }, name() + ".sync", false, -80),
       gateEvent([this] { processGate(); }, name() + ".io", false, -70),
@@ -40,7 +42,10 @@ Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
              "%s: require L>0 and I>0, and I<=L for synchronization", name());
     // Future SYNCs cannot be consumed until virtual time catches up. Reserve
     // space for every synchronization interval within one link latency too.
-    const uint64_t minimumRing = 4ULL * depth + 8 + (latency - 1) / interval;
+    fatal_if(wireVersion != 1 && wireVersion != 2,
+             "%s: unsupported CXL transport version", name());
+    const uint64_t minimumRing =
+        4ULL * depth * creditPools + 8 + (latency - 1) / interval;
     fatal_if(!depth || uint64_t(ringEntries) < minimumRing,
              "%s: ring_entries must be >= %llu (credits plus SYNC lookahead)",
              name(), (unsigned long long)minimumRing);
@@ -104,7 +109,7 @@ Fabric::init()
         p.sync_interval = interval;
         p.in_num_entries = p.out_num_entries = ringEntries;
         p.in_entries_size = p.out_entries_size = sizeof(Message);
-        p.upper_layer_proto = Protocol;
+        p.upper_layer_proto = Protocol + wireVersion - 1;
         fatal_if(SimbricksBaseIfInit(&l.interface, &p),
                  "%s: base interface initialization failed", name());
         l.interface.listen_fd = l.interface.conn_fd = -1;
@@ -120,8 +125,9 @@ Fabric::init()
             fatal_if(SimbricksBaseIfConnect(&l.interface),
                      "%s: connect failed: %s", name(), l.socket);
         }
-        l.outgoing = {Magic, 1, l.role, sizeof(Message), depth,
-                      latency, interval, sync ? 1U : 0U, 0x01020304, {0, 0}};
+        l.outgoing = {Magic, wireVersion, l.role, sizeof(Message), depth,
+                      latency, interval, sync ? 1U : 0U, 0x01020304,
+                      {wireVersion == 1 ? 0U : creditPools, 0}};
         handshakes.push_back({&l.interface, &l.outgoing, sizeof(Intro),
                               &l.incoming, sizeof(Intro)});
     }
@@ -131,18 +137,23 @@ Fabric::init()
         auto &l = *links[i];
         const auto &intro = l.incoming;
         fatal_if(handshakes[i].rx_intro_len != sizeof(Intro) ||
-                 intro.magic != Magic || intro.version != 1 ||
+                 intro.magic != Magic || intro.version != wireVersion ||
                  intro.role != l.peerRole || intro.messageSize != sizeof(Message) ||
                  intro.rxDepth != depth || intro.latency != latency ||
                  intro.interval != interval || intro.sync != unsigned(sync) ||
-                 intro.endian != 0x01020304,
+                 intro.endian != 0x01020304 ||
+                 intro.reserved[0] != (wireVersion == 1 ? 0U : creditPools),
                  "%s: incompatible CXL fabric peer on link %u", name(), i);
         auto &b = l.interface;
         fatal_if(b.in_elen != sizeof(Message) || b.out_elen != sizeof(Message) ||
-                 b.in_enum < 4ULL * depth + 8 + (latency - 1) / interval ||
-                 b.out_enum < 4ULL * intro.rxDepth + 8 + (latency - 1) / interval,
+                 b.in_enum < 4ULL * depth * creditPools + 8 +
+                    (latency - 1) / interval ||
+                 b.out_enum < 4ULL * intro.rxDepth * creditPools + 8 +
+                    (latency - 1) / interval,
                  "%s: incompatible ring geometry on link %u", name(), i);
-        l.credits = l.peerDepth = intro.rxDepth;
+        l.peerDepth = intro.rxDepth;
+        for (unsigned c = 0; c < creditPools; ++c)
+            l.credits[c] = intro.rxDepth;
     }
 }
 
@@ -162,14 +173,23 @@ Fabric::startup()
 
 Tick Fabric::now() const { return curTick() - origin; }
 
+unsigned
+Fabric::messagePool(uint8_t kind) const
+{
+    panic_if(kind < ReadReq || kind > WriteResp,
+             "%s: invalid data message type", name());
+    return wireVersion == 1 ? 0 : kind - ReadReq;
+}
+
 bool
-Fabric::reserveTx(unsigned index)
+Fabric::reserveTx(unsigned index, unsigned channel)
 {
     panic_if(quiesced, "%s: transmission after terminal quiesce", name());
     auto &l = *links.at(index);
-    if (!l.credits) return false;
-    --l.credits;
-    ++l.reserved;
+    panic_if(channel >= creditPools, "%s: invalid credit channel", name());
+    if (!l.credits[channel]) return false;
+    --l.credits[channel];
+    ++l.reserved[channel];
     return true;
 }
 
@@ -178,24 +198,27 @@ Fabric::sendReserved(unsigned index, const Message &message)
 {
     panic_if(quiesced, "%s: transmission after terminal quiesce", name());
     auto &l = *links.at(index);
-    panic_if(!l.reserved || type(message) < ReadReq || type(message) > WriteResp,
+    const unsigned channel = messagePool(type(message));
+    panic_if(!l.reserved[channel],
              "%s: invalid/unreserved data transmission", name());
-    --l.reserved;
+    --l.reserved[channel];
     l.pending.push_back(message);
     flushBlocking();
     scheduleSync();
 }
 
 void
-Fabric::releaseRx(unsigned index)
+Fabric::releaseRx(unsigned index, unsigned channel)
 {
     panic_if(quiesced, "%s: receive release after terminal quiesce", name());
     auto &l = *links.at(index);
-    panic_if(!l.rxUsed, "%s: receive credit released twice", name());
-    --l.rxUsed;
+    panic_if(channel >= creditPools || !l.rxUsed[channel],
+             "%s: invalid/duplicate receive credit release", name());
+    --l.rxUsed[channel];
     Message credit{};
     setType(credit, Credit);
     credit.context = 1;
+    credit.flags = channel;
     l.pending.push_back(credit);
     flushBlocking();
     scheduleSync();
@@ -259,15 +282,18 @@ Fabric::pump()
             if (ty == SIMBRICKS_PROTO_MSG_TYPE_SYNC) {
                 ++l.syncReceived;
             } else if (ty == Credit) {
-                fatal_if(message.context != 1 || l.credits >= l.peerDepth,
+                const unsigned channel = message.flags;
+                fatal_if(message.context != 1 || channel >= creditPools ||
+                         l.credits[channel] >= l.peerDepth,
                          "%s: invalid/duplicate data credit", name());
-                ++l.credits;
+                ++l.credits[channel];
                 ++l.creditReceived;
                 onCredit(i);
             } else {
-                fatal_if(ty < ReadReq || ty > WriteResp || l.rxUsed >= depth,
+                const unsigned channel = messagePool(ty);
+                fatal_if(l.rxUsed[channel] >= depth,
                          "%s: invalid CXL message or input overflow", name());
-                ++l.rxUsed;
+                ++l.rxUsed[channel];
                 ++l.received;
                 staged.push_back({i, l.arrival++, message});
                 trace("wire_recv", i, message);
@@ -418,8 +444,9 @@ Fabric::quiesceTransport()
              !modelIdle() || !transportIdle(),
              "%s: terminal quiesce requires a started, idle fabric", name());
     for (const auto &l : links) {
-        panic_if(l->credits != l->peerDepth,
-                 "%s: terminal quiesce with outstanding peer credits", name());
+        for (unsigned c = 0; c < creditPools; ++c)
+            panic_if(l->credits[c] != l->peerDepth,
+                     "%s: terminal quiesce with outstanding peer credits", name());
     }
     if (syncEvent.scheduled()) deschedule(syncEvent);
     if (gateEvent.scheduled()) deschedule(gateEvent);
@@ -432,9 +459,12 @@ bool
 Fabric::transportIdle() const
 {
     if (!staged.empty()) return false;
-    for (const auto &l : links)
-        if (!l->pending.empty() || l->rxUsed || l->reserved ||
-            l->credits != l->peerDepth) return false;
+    for (const auto &l : links) {
+        if (!l->pending.empty()) return false;
+        for (unsigned c = 0; c < creditPools; ++c)
+            if (l->rxUsed[c] || l->reserved[c] ||
+                l->credits[c] != l->peerDepth) return false;
+    }
     return true;
 }
 
@@ -469,7 +499,17 @@ Fabric::trace(const std::string &event, unsigned link, const Message &m, Tick au
         << ",\"link\":" << link << ",\"txn\":" << m.transaction
         << ",\"host\":" << m.host << ",\"address\":" << m.address
         << ",\"length\":" << m.length << ",\"aux\":" << aux
-        << ",\"type\":" << unsigned(type(m)) << "}\n";
+        << ",\"type\":" << unsigned(type(m));
+    if (wireVersion == 2) {
+        traceStream << ",\"spid\":" << (m.host & 0xffff)
+            << ",\"dpid\":" << (m.host >> 16)
+            << ",\"ld_id\":" << (m.context & 0xffff)
+            << ",\"opcode\":" << ((m.context >> 16) & 0xff)
+            << ",\"channel\":" << ((m.context >> 24) & 0xff)
+            << ",\"format\":" << m.flags << ",\"flit_bytes\":256"
+            << ",\"status\":" << m.status;
+    }
+    traceStream << "}\n";
     traceStream.flush();
 }
 
@@ -478,6 +518,8 @@ Fabric::transportJson() const
 {
     std::ostringstream out;
     out << "{\"sync\":" << (sync ? "true" : "false")
+        << ",\"protocol_version\":" << wireVersion
+        << ",\"credit_channels\":" << creditPools
         << ",\"quiesced\":" << (quiesced ? "true" : "false")
         << ",\"gate_events\":" << gateCount << ",\"links\":[";
     for (unsigned i = 0; i < links.size(); ++i) {
@@ -488,8 +530,23 @@ Fabric::transportJson() const
             << ",\"sync_received\":" << l.syncReceived
             << ",\"credit_sent\":" << l.creditSent
             << ",\"credit_received\":" << l.creditReceived
-            << ",\"tx_credits\":" << l.credits << ",\"rx_used\":" << l.rxUsed
-            << ",\"reserved\":" << l.reserved << '}';
+            << ",\"tx_credits\":" <<
+                std::accumulate(l.credits.begin(), l.credits.end(), 0U)
+            << ",\"rx_used\":" <<
+                std::accumulate(l.rxUsed.begin(), l.rxUsed.end(), 0U)
+            << ",\"reserved\":" <<
+                std::accumulate(l.reserved.begin(), l.reserved.end(), 0U);
+        if (wireVersion == 2) {
+            out << ",\"channels\":[";
+            for (unsigned c = 0; c < creditPools; ++c) {
+                if (c) out << ',';
+                out << "{\"channel\":" << c << ",\"tx_credits\":" << l.credits[c]
+                    << ",\"rx_used\":" << l.rxUsed[c]
+                    << ",\"reserved\":" << l.reserved[c] << '}';
+            }
+            out << ']';
+        }
+        out << '}';
     }
     out << "]}";
     return out.str();

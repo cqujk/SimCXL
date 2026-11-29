@@ -49,6 +49,8 @@ class FabricTest : public SimObject
     const Addr baseAddress;
     const Addr windowSize;
     const unsigned transactions;
+    const Addr boundaryOffset;
+    const unsigned accessSize;
     const Tick firstRequest;
     const Tick burstStart;
     const Tick expectedFirstResponse;

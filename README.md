@@ -13,6 +13,11 @@ For the standalone CXL device that reuses the original SimCXL Type-3
 controller and DDR path without a CPU or guest OS, see
 [native Type-3 iteration](doc/simbricks-cxl-native-type3.md).
 
+For the static pooled CXL/PBR data plane, declarative routing and HDM/LD
+configuration, and the six-process two-host/two-switch/two-device example,
+see [static PBR pooling](doc/simbricks-cxl-pbr.md). This iteration keeps runtime
+FM, cross-device interleaving, shared memory, and BI outside its scope.
+
 SimCXL currently supports CXL protocols as follows:
 - CXL.io: Supports both Classic and Ruby subsystems.
 - CXL.cache: Supports Ruby subsystem only.

@@ -1,0 +1,320 @@
+{
+  "schema_version": 1,
+  "description": "Two private hosts, two PBR switches and two pooled Type-3 MLD devices; FM-equivalent configuration is installed before t=0. Each host has two 256MiB HDM-H windows.",
+  "features": {
+    "runtime_fm": false,
+    "sharing": false,
+    "bi": false,
+    "interleave_ways": 1
+  },
+  "transport": {
+    "link_latency_ps": 10000,
+    "sync_interval_ps": 10000,
+    "queue_depth": 2,
+    "ring_entries": 128,
+    "send_latency_ps": 2000,
+    "route_latency_ps": 10000,
+    "wall_timeout_ms": 120000
+  },
+  "nodes": [
+    {
+      "id": "hostA",
+      "kind": "host",
+      "pid": 16,
+      "host_id": 0,
+      "windows": [
+        {
+          "base": 4294967296,
+          "size": 268435456
+        },
+        {
+          "base": 4563402752,
+          "size": 268435456
+        }
+      ]
+    },
+    {
+      "id": "hostB",
+      "kind": "host",
+      "pid": 17,
+      "host_id": 1,
+      "windows": [
+        {
+          "base": 4294967296,
+          "size": 268435456
+        },
+        {
+          "base": 4563402752,
+          "size": 268435456
+        }
+      ]
+    },
+    {
+      "id": "switch1",
+      "kind": "switch",
+      "ports": [
+        {
+          "name": "hostA",
+          "kind": "host",
+          "pid": 16
+        },
+        {
+          "name": "hostB",
+          "kind": "host",
+          "pid": 17
+        },
+        {
+          "name": "mem1",
+          "kind": "mld",
+          "pid": 48
+        },
+        {
+          "name": "isl",
+          "kind": "fabric",
+          "pid": 33
+        }
+      ],
+      "decoders": [
+        {
+          "host_pid": 16,
+          "base": 4294967296,
+          "size": 268435456,
+          "target_pid": 48
+        },
+        {
+          "host_pid": 16,
+          "base": 4563402752,
+          "size": 268435456,
+          "target_pid": 32
+        },
+        {
+          "host_pid": 17,
+          "base": 4294967296,
+          "size": 268435456,
+          "target_pid": 48
+        },
+        {
+          "host_pid": 17,
+          "base": 4563402752,
+          "size": 268435456,
+          "target_pid": 32
+        }
+      ],
+      "bindings": [],
+      "ld_mappings": [
+        {
+          "port": "mem1",
+          "host_pid": 16,
+          "ld_id": 0
+        },
+        {
+          "port": "mem1",
+          "host_pid": 17,
+          "ld_id": 1
+        }
+      ],
+      "routes": [
+        {
+          "ingress": "hostA",
+          "dpid": 17,
+          "egress": "hostB"
+        },
+        {
+          "ingress": "hostA",
+          "dpid": 48,
+          "egress": "mem1"
+        },
+        {
+          "ingress": "hostA",
+          "dpid": 32,
+          "egress": "isl"
+        },
+        {
+          "ingress": "hostB",
+          "dpid": 16,
+          "egress": "hostA"
+        },
+        {
+          "ingress": "hostB",
+          "dpid": 48,
+          "egress": "mem1"
+        },
+        {
+          "ingress": "hostB",
+          "dpid": 32,
+          "egress": "isl"
+        },
+        {
+          "ingress": "mem1",
+          "dpid": 16,
+          "egress": "hostA"
+        },
+        {
+          "ingress": "mem1",
+          "dpid": 17,
+          "egress": "hostB"
+        },
+        {
+          "ingress": "mem1",
+          "dpid": 32,
+          "egress": "isl"
+        },
+        {
+          "ingress": "isl",
+          "dpid": 16,
+          "egress": "hostA"
+        },
+        {
+          "ingress": "isl",
+          "dpid": 17,
+          "egress": "hostB"
+        },
+        {
+          "ingress": "isl",
+          "dpid": 48,
+          "egress": "mem1"
+        }
+      ]
+    },
+    {
+      "id": "switch2",
+      "kind": "switch",
+      "ports": [
+        {
+          "name": "isl",
+          "kind": "fabric",
+          "pid": 32
+        },
+        {
+          "name": "mem2",
+          "kind": "mld",
+          "pid": 64
+        }
+      ],
+      "decoders": [
+        {
+          "host_pid": 16,
+          "base": 4563402752,
+          "size": 268435456,
+          "target_pid": 64
+        },
+        {
+          "host_pid": 17,
+          "base": 4563402752,
+          "size": 268435456,
+          "target_pid": 64
+        }
+      ],
+      "bindings": [
+        {
+          "host_pid": 16,
+          "local_fabric_pid": 32
+        },
+        {
+          "host_pid": 17,
+          "local_fabric_pid": 32
+        }
+      ],
+      "ld_mappings": [
+        {
+          "port": "mem2",
+          "host_pid": 16,
+          "ld_id": 0
+        },
+        {
+          "port": "mem2",
+          "host_pid": 17,
+          "ld_id": 1
+        }
+      ],
+      "routes": [
+        {
+          "ingress": "isl",
+          "dpid": 64,
+          "egress": "mem2"
+        },
+        {
+          "ingress": "mem2",
+          "dpid": 16,
+          "egress": "isl"
+        },
+        {
+          "ingress": "mem2",
+          "dpid": 17,
+          "egress": "isl"
+        }
+      ]
+    },
+    {
+      "id": "mem1",
+      "kind": "device",
+      "capacity": 536870912,
+      "backend_base": 0,
+      "ld_decoders": [
+        {
+          "ld_id": 0,
+          "base": 4294967296,
+          "size": 268435456,
+          "dpa_skip": 0,
+          "backing_base": 0
+        },
+        {
+          "ld_id": 1,
+          "base": 4294967296,
+          "size": 268435456,
+          "dpa_skip": 0,
+          "backing_base": 268435456
+        }
+      ]
+    },
+    {
+      "id": "mem2",
+      "kind": "device",
+      "capacity": 536870912,
+      "backend_base": 0,
+      "ld_decoders": [
+        {
+          "ld_id": 0,
+          "base": 4563402752,
+          "size": 268435456,
+          "dpa_skip": 0,
+          "backing_base": 0
+        },
+        {
+          "ld_id": 1,
+          "base": 4563402752,
+          "size": 268435456,
+          "dpa_skip": 0,
+          "backing_base": 268435456
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "a": "hostA.link",
+      "b": "switch1.hostA",
+      "listen": "switch1.hostA"
+    },
+    {
+      "a": "hostB.link",
+      "b": "switch1.hostB",
+      "listen": "switch1.hostB"
+    },
+    {
+      "a": "switch1.mem1",
+      "b": "mem1.link",
+      "listen": "mem1.link"
+    },
+    {
+      "a": "switch1.isl",
+      "b": "switch2.isl",
+      "listen": "switch2.isl"
+    },
+    {
+      "a": "switch2.mem2",
+      "b": "mem2.link",
+      "listen": "mem2.link"
+    }
+  ]
+}

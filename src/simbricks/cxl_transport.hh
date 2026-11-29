@@ -1,6 +1,7 @@
 #ifndef __SIMBRICKS_CXL_TRANSPORT_HH__
 #define __SIMBRICKS_CXL_TRANSPORT_HH__
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <deque>
@@ -16,39 +17,10 @@ extern "C" {
 
 #include "sim/eventq.hh"
 #include "sim/sim_object.hh"
+#include "simbricks/cxl_transport_message.hh"
 
 namespace gem5::simbricks::cxl
 {
-
-enum WireType : uint8_t {
-    ReadReq = 0x40, WriteReq = 0x41, ReadResp = 0x42,
-    WriteResp = 0x43, Credit = 0x44
-};
-enum Role : uint32_t { Host = 1, SwitchUp = 2, SwitchDown = 3, Device = 4 };
-
-// Deliberately independent of Packet pointers and of the standard SimBricks
-// memory protocol. The ownership byte and timestamp use the base ABI offsets.
-struct Message
-{
-    uint64_t transaction;
-    uint64_t address;
-    uint64_t sequence;
-    uint32_t host;
-    uint16_t length;
-    uint16_t flags;
-    uint64_t context;
-    uint32_t status;
-    uint32_t reserved;
-    uint64_t timestamp;
-    uint8_t pad[7];
-    uint8_t own_type;
-    uint8_t data[64];
-};
-static_assert(sizeof(Message) == 128);
-static_assert(offsetof(Message, timestamp) == 48);
-static_assert(offsetof(Message, own_type) == 63);
-inline uint8_t type(const Message &m) { return m.own_type & 0x7f; }
-inline void setType(Message &m, WireType t) { m.own_type = t; }
 
 class Fabric : public SimObject
 {
@@ -69,7 +41,10 @@ class Fabric : public SimObject
         SimbricksBaseIf interface{};
         SimbricksBaseIfSHMPool pool{};
         Intro outgoing{}, incoming{};
-        unsigned credits = 0, peerDepth = 0, rxUsed = 0, reserved = 0;
+        // Version 1 has one aggregate pool. Version 2 keeps Req, RwD, DRS
+        // and NDR independent, so responses cannot be trapped behind requests.
+        std::array<unsigned, 4> credits{}, rxUsed{}, reserved{};
+        unsigned peerDepth = 0;
         Tick nextSync = 0;
         uint64_t sent = 0, received = 0, syncSent = 0, syncReceived = 0;
         uint64_t creditSent = 0, creditReceived = 0, arrival = 0;
@@ -80,6 +55,7 @@ class Fabric : public SimObject
     const Tick latency, interval;
     const unsigned depth, ringEntries;
     const bool sync;
+    const unsigned wireVersion, creditPools;
     const std::string stopFile;
     const uint64_t wallTimeoutMs;
     Tick origin = 0;
@@ -100,20 +76,21 @@ class Fabric : public SimObject
     void processSync();
     void checkStop();
     void scheduleSync();
+    unsigned messagePool(uint8_t type) const;
 
   protected:
     Fabric(const SimObjectParams &, Tick link_latency, Tick sync_interval,
            unsigned queue_depth, unsigned ring_entries, bool sync,
            const std::string &trace_path, const std::string &stop_file,
-           Tick wall_timeout_ms);
+           Tick wall_timeout_ms, unsigned protocol_version = 1);
     unsigned addLink(const std::string &socket, const std::string &shm,
                      bool listen, uint32_t localRole, uint32_t peerRole);
     virtual void onMessage(unsigned link, const Message &) = 0;
     virtual void onCredit(unsigned link) {}
     virtual bool modelIdle() const = 0;
-    bool reserveTx(unsigned link);
+    bool reserveTx(unsigned link, unsigned channel = 0);
     void sendReserved(unsigned link, const Message &);
-    void releaseRx(unsigned link);
+    void releaseRx(unsigned link, unsigned channel = 0);
     Tick now() const;
     void trace(const std::string &event, unsigned link, const Message &,
                Tick aux = 0);

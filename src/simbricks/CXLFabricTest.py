@@ -17,6 +17,8 @@ class SimBricksCXLFabricTest(SimObject):
     base_address = Param.Addr(0x100000000, "Identical HPA window in each host")
     window_size = Param.MemorySize("16MiB", "Host-visible address-window size")
     transactions = Param.Unsigned(16, "Writes, then checked reads, per host")
+    boundary_offset = Param.Addr(0, "Optional internal HDM boundary to exercise")
+    access_size = Param.Unsigned(64, "Contiguous access bytes within one cacheline")
     first_request = Param.Latency("100ns", "Initial read injection time")
     burst_start = Param.Latency("500ns", "Start of the outstanding write burst")
     expected_first_response = Param.Latency("0ps", "Exact first response time; zero disables")

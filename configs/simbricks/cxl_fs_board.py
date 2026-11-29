@@ -29,6 +29,10 @@
 The normal local-memory setup and disk support come from this fork's
 X86Board.  CXL I/O and firmware setup are copied below so constructing this
 board never constructs CXLMemCtrl or a local CXL AbstractMemory.
+
+The optional PBR adapter uses the same fixed remote aperture.  This frontend
+does not enumerate a complete remote MLD hierarchy or program fabric tables;
+the external fabric must already have the matching startup configuration.
 """
 
 from gem5.components.boards.x86_board import X86Board
@@ -74,8 +78,13 @@ class RemoteCXLX86Board(X86Board):
         interrupt_base = 0xA000000000000000
         cxl_range = AddrRange(options.cxl_base, size=options.cxl_size)
         # Deliberately do not append a remote range to System.memories.
-        # CXLHostAdapter is the only data responder for this HPA window.
-        self.cxl_adapter = CXLHostAdapter(
+        # The selected fabric adapter is the only data responder for this
+        # fixed HPA aperture. Keep the legacy path usable by older binaries.
+        protocol = getattr(options, "fabric_protocol", "legacy")
+        if protocol not in ("legacy", "pbr"):
+            raise ValueError("fabric_protocol must be legacy or pbr")
+        adapter_type = CXLHostAdapter
+        adapter_options = dict(
             host_id=options.host_id,
             base_address=options.cxl_base,
             size=options.cxl_size,
@@ -90,6 +99,15 @@ class RemoteCXLX86Board(X86Board):
             stop_file=str(options.stop_file),
             wall_timeout_ms=options.wall_timeout_ms,
         )
+        if protocol == "pbr":
+            from m5.objects import CXLPbrHostAdapter
+
+            adapter_type = CXLPbrHostAdapter
+            host_pid = getattr(options, "host_pid", None)
+            adapter_options["host_pid"] = (
+                0x10 + options.host_id if host_pid is None else host_pid
+            )
+        self.cxl_adapter = adapter_type(**adapter_options)
         self.cxl_adapter.port = self.iobus.mem_side_ports
         self.bridge = CXLBridge(
             bridge_lat="50ns", proto_proc_lat="12ns",

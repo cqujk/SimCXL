@@ -3,10 +3,16 @@
 Use scripts/run_simbricks_cxl_fs.py to launch the complete four-process
 topology.  TIMING + synchronization is the timing model.  KVM + --no-sync
 is a separate functional experiment and must not produce timing claims.
+
+--fabric-protocol=pbr selects the version-2 adapter for an externally
+preconfigured pooled PBR fabric.  The guest still sees this board's fixed
+remote aperture; complete MLD/PCIe discovery and FM setup are not simulated
+by this frontend.  The legacy launcher continues to select legacy by default.
 """
 
 import argparse
 import base64
+from decimal import Decimal
 import json
 import re
 import sys
@@ -97,6 +103,10 @@ finish
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--host-id", type=int, choices=(0, 1), required=True)
+parser.add_argument("--fabric-protocol", choices=("legacy", "pbr"), default="legacy",
+                    help="Data-plane adapter; pbr needs a preconfigured protocol-v2 fabric")
+parser.add_argument("--host-pid", type=lambda value: int(value, 0), default=None,
+                    help="PBR Host Edge USP PID (default: 0x10 + host-id); statistics/validation only on the host adapter")
 parser.add_argument("--socket", type=Path, required=True)
 parser.add_argument("--stop-file", type=Path, required=True)
 parser.add_argument("--trace", type=Path)
@@ -129,6 +139,46 @@ if min(options.queue_depth, options.ring_entries, options.wall_timeout_ms,
     parser.error("queue/ring/time limits must be positive")
 if options.boot_exits < 0:
     parser.error("boot-exits must be nonnegative")
+if options.fabric_protocol == "pbr":
+    if options.host_pid is None:
+        options.host_pid = 0x10 + options.host_id
+    if not 0 <= options.host_pid < 0xFFF:
+        parser.error("PBR --host-pid must be a 12-bit PID other than FFFh")
+    try:
+        cxl_bytes = toMemorySize(options.cxl_size)
+    except (ValueError, TypeError) as error:
+        parser.error(f"invalid PBR --cxl-size: {error}")
+    granularity = 256 * 1024 * 1024
+    if (cxl_bytes <= 0 or options.cxl_base < 0
+            or options.cxl_base % granularity or cxl_bytes % granularity
+            or options.cxl_base + cxl_bytes >= 1 << 64):
+        parser.error("PBR --cxl-base/--cxl-size must form a nonoverflowing window "
+                     "with 256MiB-aligned base and size (for example --cxl-size=512MiB)")
+    if cxl_bytes & (cxl_bytes - 1):
+        parser.error("this fixed-aperture PCI frontend requires a power-of-two --cxl-size")
+
+    def picoseconds(value, label):
+        match = re.fullmatch(r"(\d+(?:\.\d*)?|\.\d+)\s*(ps|ns|us|ms|s)", value)
+        if not match:
+            parser.error(f"PBR {label} must use a ps/ns/us/ms/s time unit")
+        scales = {"ps": 1, "ns": 1000, "us": 1000000,
+                  "ms": 1000000000, "s": 1000000000000}
+        ticks = Decimal(match[1]) * scales[match[2]]
+        if ticks <= 0 or ticks != ticks.to_integral_value():
+            parser.error(f"PBR {label} must be a positive integer number of picoseconds")
+        return int(ticks)
+
+    link_ticks = picoseconds(options.link_latency, "--link-latency")
+    interval_ticks = picoseconds(options.sync_interval, "--sync-interval")
+    picoseconds(options.send_latency, "--send-latency")
+    if options.sync and interval_ticks > link_ticks:
+        parser.error("PBR synchronized --sync-interval must not exceed --link-latency")
+    minimum_ring = 16 * options.queue_depth + 8 + (link_ticks - 1) // interval_ticks
+    if options.ring_entries < minimum_ring:
+        parser.error(f"PBR --ring-entries must be >= {minimum_ring} for four credit classes "
+                     f"and --queue-depth={options.queue_depth}")
+elif options.host_pid is not None:
+    parser.error("--host-pid requires --fabric-protocol=pbr")
 if options.small_probe and (not options.probe_binary or not options.probe_binary.is_file()):
     parser.error("--small-probe requires an existing --probe-binary static x86-64 ELF")
 if not options.small_probe and toMemorySize(options.cxl_size) < 16 * 1024 * 1024:
@@ -214,6 +264,8 @@ console_log = console.read_text(errors="replace") if console.exists() else ""
 indices = re.findall(r"^Final idx:\s*(\d+)\s*$", log, re.MULTILINE)
 result = {
     "host_id": options.host_id, "cpu": options.cpu, "synchronized": options.sync,
+    "fabric_protocol": options.fabric_protocol,
+    "host_pid": options.host_pid,
     "functional_only": not options.sync, "tick": int(m5.curTick()),
     "guest_pass": f"SIMBRICKS_CXL_FS_PASS host={options.host_id}" in log,
     "guest_numa1": bool(re.search(r"^node 1 size:\s*[1-9]\d* MB", log, re.MULTILINE)),
