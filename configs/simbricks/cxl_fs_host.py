@@ -4,7 +4,7 @@ Use scripts/run_simbricks_cxl_fs.py to launch the complete four-process
 topology.  TIMING + synchronization is the timing model.  KVM + --no-sync
 is a separate functional experiment and must not produce timing claims.
 
---fabric-protocol=pbr selects the version-2 adapter for an externally
+--fabric-protocol=pbr selects the version-3 adapter for an externally
 preconfigured pooled PBR fabric.  The guest still sees this board's fixed
 remote aperture; complete MLD/PCIe discovery and FM setup are not simulated
 by this frontend.  The legacy launcher continues to select legacy by default.
@@ -104,7 +104,7 @@ finish
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("--host-id", type=int, choices=(0, 1), required=True)
 parser.add_argument("--fabric-protocol", choices=("legacy", "pbr"), default="legacy",
-                    help="Data-plane adapter; pbr needs a preconfigured protocol-v2 fabric")
+                    help="Data-plane adapter; pbr needs a preconfigured protocol-v3 fabric")
 parser.add_argument("--host-pid", type=lambda value: int(value, 0), default=None,
                     help="PBR Host Edge USP PID (default: 0x10 + host-id); statistics/validation only on the host adapter")
 parser.add_argument("--socket", type=Path, required=True)
@@ -173,9 +173,9 @@ if options.fabric_protocol == "pbr":
     picoseconds(options.send_latency, "--send-latency")
     if options.sync and interval_ticks > link_ticks:
         parser.error("PBR synchronized --sync-interval must not exceed --link-latency")
-    minimum_ring = 16 * options.queue_depth + 8 + (link_ticks - 1) // interval_ticks
+    minimum_ring = 24 * options.queue_depth + 8 + (link_ticks - 1) // interval_ticks
     if options.ring_entries < minimum_ring:
-        parser.error(f"PBR --ring-entries must be >= {minimum_ring} for four credit classes "
+        parser.error(f"PBR --ring-entries must be >= {minimum_ring} for six credit classes "
                      f"and --queue-depth={options.queue_depth}")
 elif options.host_pid is not None:
     parser.error("--host-pid requires --fabric-protocol=pbr")

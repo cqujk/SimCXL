@@ -9,7 +9,7 @@
 namespace gem5::simbricks::cxl::pbr
 {
 
-// Protocol-v2 reinterpretation of the existing 128B SimBricks envelope.
+// Protocol-v3 reinterpretation of the existing 128B SimBricks envelope.
 // host is a packed SPID/DPID pair, not an out-of-band global host identifier.
 // context contains LD-ID/opcode/channel; sequence carries byte enables.
 inline Message encode(const Transaction &t)
@@ -24,10 +24,14 @@ inline Message encode(const Transaction &t)
     m.flags = static_cast<uint16_t>(t.format);
     m.context = uint64_t(t.ldid) |
         (uint64_t(static_cast<uint8_t>(t.opcode)) << 16) |
-        (uint64_t(static_cast<uint8_t>(channel(t))) << 24);
+        (uint64_t(static_cast<uint8_t>(channel(t))) << 24) |
+        (uint64_t(t.coherent) << 32) | (uint64_t(t.needExclusive) << 33) |
+        (uint64_t(t.metaValue) << 34) | (uint64_t(t.snoopType) << 36) |
+        (uint64_t(t.biId) << 40) | (uint64_t(t.biTag) << 52);
     m.status = static_cast<uint32_t>(t.status);
     m.reserved = EnvelopeMagic;
-    const auto kind = isRequest(t) ? (isRead(t) ? ReadReq : WriteReq) :
+    const auto kind = isBISnp(t) ? BISnoop : isBIRsp(t) ? BIResponse :
+        isRequest(t) ? (channel(t) == Channel::Req ? ReadReq : WriteReq) :
         (isRead(t) ? ReadResp : WriteResp);
     setType(m, kind);
     std::copy(t.data.begin(), t.data.end(), m.data);
@@ -37,8 +41,8 @@ inline Message encode(const Transaction &t)
 inline Transaction decode(const Message &m)
 {
     if (m.reserved != EnvelopeMagic || m.flags > unsigned(Format::PBR) ||
-        (m.context >> 32))
-        throw std::invalid_argument("invalid CXL-v2 envelope/version");
+        (m.context & (uint64_t(3) << 38)))
+        throw std::invalid_argument("invalid CXL-v3 envelope/version");
     Transaction t;
     t.tag = m.transaction;
     t.hpa = m.address;
@@ -50,9 +54,16 @@ inline Transaction decode(const Message &m)
     t.ldid = m.context & 0xffff;
     t.opcode = static_cast<Opcode>((m.context >> 16) & 0xff);
     t.status = static_cast<Status>(m.status);
+    t.coherent = (m.context >> 32) & 1;
+    t.needExclusive = (m.context >> 33) & 1;
+    t.metaValue = (m.context >> 34) & 3;
+    t.snoopType = (m.context >> 36) & 3;
+    t.biId = (m.context >> 40) & 0xfff;
+    t.biTag = (m.context >> 52) & 0xfff;
     std::copy(std::begin(m.data), std::end(m.data), t.data.begin());
     validate(t);
-    const auto expected = isRequest(t) ? (isRead(t) ? ReadReq : WriteReq) :
+    const auto expected = isBISnp(t) ? BISnoop : isBIRsp(t) ? BIResponse :
+        isRequest(t) ? (channel(t) == Channel::Req ? ReadReq : WriteReq) :
         (isRead(t) ? ReadResp : WriteResp);
     if (type(m) != expected || ((m.context >> 24) & 0xff) !=
         static_cast<unsigned>(channel(t)))

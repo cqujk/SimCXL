@@ -1,5 +1,11 @@
 # 静态池化 PBR Fabric：事务、交换与多 LD Type 3
 
+> 当前源码已在下述私有池化基线之上加入协议 v3、六类消息、四张直接映射表和
+> 显式 HDM-DB 共享。本文中“本版范围”和既有实测记录描述的是原私有基线，
+> 新共享实现与验收请阅读 [四表交换机](simbricks-cxl-four-tables.md)、
+> [主机一致性](simbricks-cxl-shared-host.md)、[设备 DCOH](simbricks-cxl-shared-device.md)
+> 和 [双 Linux 全链路测试](simbricks-cxl-shared-fullsystem.md)。
+
 这一版在原有 SimBricks 传输层和原生 SimCXL Type-3 后端上新增模型，
 保留原来的 `CXLHostAdapter`、`CXLSwitch`、`CXLMemoryDevice` 及其回归路径。
 目标是固定配置下的 CXL 3.x 数据面语义子集，便于后续逐步加入交换微架构、

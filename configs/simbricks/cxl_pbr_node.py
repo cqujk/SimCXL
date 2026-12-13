@@ -55,6 +55,11 @@ common = dict(
     link_latency=f'{transport["link_latency_ps"]}ps',
     sync_interval=f'{transport["sync_interval_ps"]}ps',
     send_latency=f'{transport["send_latency_ps"]}ps',
+    flit_mode=transport.get("slot_mode", "legacy"),
+    flit_latency=f'{transport["send_latency_ps"]}ps',
+    pack_timeout=f'{transport.get("pack_timeout_ps", 0)}ps',
+    pack_policy=transport.get("pack_policy", "fifo"),
+    rx_dispatch=transport.get("rx_dispatch", "slot-order"),
     queue_depth=transport["queue_depth"],
     ring_entries=transport["ring_entries"],
     sync=True,
@@ -111,7 +116,7 @@ if stop_tick != args.stop_tick or cause != "simulate() limit reached":
 result = {"node": args.node, "kind": node["kind"], "stop_tick": stop_tick,
           "cause": cause, "queue_depth": transport["queue_depth"],
           "ring_entries": transport["ring_entries"],
-          "scope": "static-private-hdm-h-pbr", "model": None}
+          "scope": "static-shared-hdm-db-pbr" if snapshot["features"]["sharing"] else "static-private-hdm-h-pbr", "model": None}
 if node["kind"] == "host":
     result["tester"] = json.loads(system.tester.result())
 if native is not None:

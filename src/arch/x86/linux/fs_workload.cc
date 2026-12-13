@@ -38,6 +38,8 @@
 #include "arch/x86/linux/fs_workload.hh"
 
 #include "arch/x86/regs/int.hh"
+#include "arch/x86/isa.hh"
+#include "arch/x86/regs/misc.hh"
 #include "base/trace.hh"
 #include "cpu/thread_context.hh"
 #include "mem/port_proxy.hh"
@@ -52,13 +54,58 @@ namespace X86ISA
 {
 
 FsLinux::FsLinux(const Params &p) :
-    X86ISA::FsWorkload(p), e820Table(p.e820_table)
+    X86ISA::FsWorkload(p), e820Table(p.e820_table),
+    wbMtrrRanges(p.wb_mtrr_ranges)
 {}
 
 void
 FsLinux::initState()
 {
     X86ISA::FsWorkload::initState();
+
+    if (!wbMtrrRanges.empty()) {
+        // Model boot firmware, rather than silently overriding Linux's page
+        // cache attributes in the memory adapter. Linux PAT downgrades an
+        // otherwise WB PFN mapping when firmware left all MTRRs disabled.
+        for (auto *tc : system->threads) {
+            auto *isa = dynamic_cast<X86ISA::ISA *>(tc->getIsaPtr());
+            fatal_if(!isa, "%s: WB MTRR setup requires an x86 ISA", name());
+            CpuidResult addressSize{};
+            fatal_if(!isa->cpuid->doCpuid(tc, 0x80000008, 0, addressSize),
+                     "%s: WB MTRR setup requires physical address CPUID", name());
+            const unsigned physicalBits = addressSize.rax & 0xff;
+            fatal_if(physicalBits < 32 || physicalBits > 52,
+                     "%s: invalid physical address width %u", name(), physicalBits);
+            const Addr addressMask = ((Addr(1) << physicalBits) - 1) & ~Addr(0xfff);
+            const MTRRcap capabilities = tc->readMiscRegNoEffect(misc_reg::Mtrrcap);
+            const unsigned slots = capabilities.vcnt;
+            fatal_if(slots > 8 || wbMtrrRanges.size() > slots,
+                     "%s: insufficient variable MTRRs for %u WB ranges", name(),
+                     wbMtrrRanges.size());
+            tc->setMiscReg(misc_reg::DefType, 0);
+            for (unsigned i = 0; i < slots; ++i) {
+                tc->setMiscReg(misc_reg::mtrrPhysBase(i), 0);
+                tc->setMiscReg(misc_reg::mtrrPhysMask(i), 0);
+            }
+            for (unsigned i = 0; i < wbMtrrRanges.size(); ++i) {
+                const auto &range = wbMtrrRanges[i];
+                const Addr base = range.start(), size = range.size();
+                fatal_if(range.interleaved() || size < 4096 ||
+                         (size & (size - 1)) || (base & (size - 1)) ||
+                         base >= (Addr(1) << physicalBits) ||
+                         size > (Addr(1) << physicalBits) - base,
+                         "%s: WB MTRR ranges must be naturally aligned powers of two "
+                         "within the CPU physical address space", name());
+                tc->setMiscReg(misc_reg::mtrrPhysBase(i), base | Addr(6));
+                tc->setMiscReg(misc_reg::mtrrPhysMask(i),
+                               (addressMask & ~(size - 1)) | Addr(0x800));
+            }
+            // Enable variable MTRRs with default UC; fixed MTRRs remain off.
+            tc->setMiscReg(misc_reg::DefType, 0x800);
+        }
+        inform("%s: firmware configured %u WB MTRR ranges; default UC\n",
+               name(), wbMtrrRanges.size());
+    }
 
     auto phys_proxy = system->physProxy;
 

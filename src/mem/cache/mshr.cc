@@ -45,6 +45,7 @@
  */
 
 #include "mem/cache/mshr.hh"
+#include "mem/cxl_snoop.hh"
 
 #include <cassert>
 #include <string>
@@ -433,6 +434,15 @@ MSHR::handleSnoop(PacketPtr pkt, Counter _order)
              "%s got snoop %s where needsWritable, "
              "does not match isInvalidate", name(), pkt->print());
 
+    // The device acknowledged that this BI precedes the pending CXL Req.
+    // Probe stable tags and write buffers, but never defer on the fill whose
+    // completion is deliberately blocked until this BI is answered.
+    if (pkt->req->getFlags().isSet(Request::CXL_BI_EARLY)) {
+        targets.replaceUpgrades();
+        deferredTargets.replaceUpgrades();
+        return false;
+    }
+
     if (!inService || (pkt->isExpressSnoop() && downstreamPending)) {
         // Request has not been issued yet, or it's been issued
         // locally but is buffered unissued at some downstream cache
@@ -465,6 +475,19 @@ MSHR::handleSnoop(PacketPtr pkt, Counter _order)
 
     PacketPtr tgt_pkt = targets.front().pkt;
     if (hasPostInvalidate() || tgt_pkt->req->isCacheInvalidate()) {
+        if (auto tracking = pkt->req->getExtension<CxlSnoopTracking>()) {
+            // Do not swallow an external BI merely because an earlier
+            // invalidation already owns this MSHR. Wait for this fill to
+            // resolve, then re-probe stable tags/WB and upper caches.
+            auto waiters = tgt_pkt->req->getExtension<CxlSnoopWaiters>();
+            if (!waiters) {
+                waiters = std::make_shared<CxlSnoopWaiters>();
+                tgt_pkt->req->setExtension(waiters);
+            }
+            waiters->waiters->push_back(tracking->progress);
+            ++tracking->progress->deferred;
+            tracking->progress->needsReprobe = true;
+        }
         // a prior snoop has already appended an invalidation or a
         // cache invalidation operation is in progress, so logically
         // we don't have the block anymore; no need for further
@@ -522,6 +545,8 @@ MSHR::handleSnoop(PacketPtr pkt, Counter _order)
             pkt->setSatisfied();
         }
 
+        if (auto tracking = pkt->req->getExtension<CxlSnoopTracking>())
+            ++tracking->progress->deferred;
         targets.add(cp_pkt, curTick(), _order, Target::FromSnoop,
                     downstreamPending && targets.needsWritable, false);
 

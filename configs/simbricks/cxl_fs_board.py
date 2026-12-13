@@ -67,6 +67,13 @@ class RemoteCXLX86Board(X86Board):
         )
         self.pc.south_bridge.cxl_device.BAR0.size = options.cxl_size
         self.workload = X86FsLinux()
+        if getattr(options, "coherent_direct", False):
+            # Direct boot has no BIOS to program MTRRs. Linux otherwise
+            # downgrades reserved PFN WB mappings to UC during PAT checks.
+            self.workload.wb_mtrr_ranges = [
+                AddrRange(0, size=self.get_memory().get_size()),
+                AddrRange(options.cxl_base, size=options.cxl_size),
+            ]
         self.iobus = IOXBar()
         self._setup_io_devices()
         self.m5ops_base = 0xFFFF0000
@@ -103,12 +110,24 @@ class RemoteCXLX86Board(X86Board):
             from m5.objects import CXLPbrHostAdapter
 
             adapter_type = CXLPbrHostAdapter
+            adapter_options["flit_mode"] = getattr(options, "flit_mode", "legacy")
+            adapter_options["flit_latency"] = getattr(options, "flit_latency", options.send_latency)
+            adapter_options["pack_timeout"] = getattr(options, "pack_timeout", "0ps")
+            adapter_options["pack_policy"] = getattr(options, "pack_policy", "fifo")
+            adapter_options["rx_dispatch"] = getattr(options, "rx_dispatch", "slot-order")
             host_pid = getattr(options, "host_pid", None)
             adapter_options["host_pid"] = (
                 0x10 + options.host_id if host_pid is None else host_pid
             )
+            if getattr(options, "coherent_direct", False):
+                adapter_options["coherent_ranges"] = options.coherent_ranges
+                adapter_options["defer_start"] = options.defer_start
         self.cxl_adapter = adapter_type(**adapter_options)
-        self.cxl_adapter.port = self.iobus.mem_side_ports
+        coherent_direct = getattr(options, "coherent_direct", False)
+        self.cxl_adapter.port = (
+            self.get_cache_hierarchy().get_mem_side_port()
+            if coherent_direct else self.iobus.mem_side_ports
+        )
         self.bridge = CXLBridge(
             bridge_lat="50ns", proto_proc_lat="12ns",
             req_fifo_depth=128, resp_fifo_depth=128,
@@ -123,8 +142,7 @@ class RemoteCXLX86Board(X86Board):
             AddrRange(io_base, interrupt_base - 1),
             AddrRange(config_base, 0xFFFFFFFFFFFFFFFF),
             AddrRange(cxl_range.end, 1 << 48),
-            cxl_range,
-        ]
+        ] + ([] if coherent_direct else [cxl_range])
         self.apicbridge = Bridge(delay="50ns")
         self.apicbridge.cpu_side_port = self.iobus.mem_side_ports
         self.apicbridge.mem_side_port = self.get_cache_hierarchy().get_cpu_side_port()

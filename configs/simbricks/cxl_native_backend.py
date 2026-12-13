@@ -172,6 +172,9 @@ def configure_native_type3(
     memory_latency="30ns",
     queue_size=None,
     protocol_latency=None,
+    memory_bandwidth="12.8GiB/s",
+    request_queue_size=None,
+    response_queue_size=None,
 ):
     """Connect a fabric adapter to the existing Type-3 processing path.
 
@@ -195,6 +198,11 @@ def configure_native_type3(
         queue_size = 48 if is_asic else 36
     if not isinstance(queue_size, int) or isinstance(queue_size, bool) or queue_size <= 0:
         raise ValueError("native Type-3 queue_size must be a positive integer")
+    request_queue_size = queue_size if request_queue_size is None else request_queue_size
+    response_queue_size = queue_size if response_queue_size is None else response_queue_size
+    if any(not isinstance(q, int) or isinstance(q, bool) or q <= 0
+           for q in (request_queue_size, response_queue_size)):
+        raise ValueError("native request/response queue sizes must be positive integers")
     if protocol_latency is None:
         protocol_latency = "15ns" if is_asic else "60ns"
     if any(isinstance(obj, BaseCPU) for obj in system.descendants()):
@@ -213,8 +221,8 @@ def configure_native_type3(
         pci_bus=0, pci_dev=6, pci_func=0,
         cxl_mem_range=backing_range,
         proto_proc_lat=protocol_latency,
-        req_size=queue_size,
-        rsp_size=queue_size,
+        req_size=request_queue_size,
+        rsp_size=response_queue_size,
     )
     controller = system.pc.south_bridge.cxl_device
     if media == "ddr":
@@ -227,7 +235,8 @@ def configure_native_type3(
         media_objects = [controller.cxl_mem_bus, *controllers]
     else:
         system.cxl_native_memory = SimpleMemory(
-            range=backing_range, latency=memory_latency, latency_var="0ns"
+            range=backing_range, latency=memory_latency, latency_var="0ns",
+            bandwidth=memory_bandwidth,
         )
         controller.BAR0.size = f"{capacity_bytes}B"
         controller.mem_req_port = system.cxl_native_memory.port
@@ -251,8 +260,12 @@ def configure_native_type3(
         "mode": "asic" if is_asic else "fpga",
         "is_asic": bool(is_asic),
         "media": media,
+        "simple_memory_latency": str(memory_latency) if media == "simple" else None,
+        "simple_memory_bandwidth": str(memory_bandwidth) if media == "simple" else None,
         "protocol_latency": str(protocol_latency),
         "queue_size": queue_size,
+        "request_queue_size": request_queue_size,
+        "response_queue_size": response_queue_size,
         "backend_base": backend_base,
         "capacity_bytes": capacity_bytes,
         "channel_count": len(controllers),

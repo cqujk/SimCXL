@@ -12,14 +12,15 @@ namespace gem5::simbricks::cxl
 
 enum WireType : uint8_t {
     ReadReq = 0x40, WriteReq = 0x41, ReadResp = 0x42,
-    WriteResp = 0x43, Credit = 0x44
+    WriteResp = 0x43, Credit = 0x44, BISnoop = 0x45, BIResponse = 0x46,
+    PackedFlit = 0x47
 };
 enum Role : uint32_t {
     Host = 1, SwitchUp = 2, SwitchDown = 3, Device = 4, SwitchFabric = 5
 };
 
-// Protocol 1 uses host/context as host labels. Protocol 2 uses packed
-// PID/LD/opcode fields via cxl_pbr_wire.hh. Handshake versions cannot mix.
+// Protocol 1 uses host/context as host labels. Protocols 2/3 use packed
+// PID/LD/opcode fields; v3 adds coherence/BI via cxl_pbr_wire.hh. Versions cannot mix.
 // Timestamp and ownership stay at the SimBricks base-protocol ABI offsets.
 struct Message
 {

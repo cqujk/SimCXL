@@ -64,15 +64,16 @@ StaticPbrSwitch::Output::Output(StaticPbrSwitch &owner, unsigned index,
 StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, 2),
-      routeLatency(p.route_latency), sendLatency(p.send_latency)
+             p.wall_timeout_ms, pbr::WireVersion),
+      routeLatency(p.route_latency), sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency)
 {
     const size_t count = p.sockets.size();
     fatal_if(!count || p.listen.size() != count ||
              p.port_kinds.size() != count || p.port_pids.size() != count,
              "%s: sockets/listen/port_kinds/port_pids must have equal, "
              "nonzero lengths", name());
-    fatal_if(!sendLatency, "%s: Flit serialization latency must be positive", name());
+    configureFlits(p.flit_mode, p.flit_latency, p.pack_timeout, p.pack_policy, p.rx_dispatch);
+    fatal_if(!p.send_latency, "%s: Flit serialization latency must be positive", name());
     fatal_if(count > std::numeric_limits<unsigned>::max() / CreditClasses,
              "%s: too many ports", name());
 
@@ -163,7 +164,9 @@ StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     } catch (const std::exception &error) {
         fatal("%s: invalid static PBR table: %s", name(), error.what());
     }
-    fatal_if(routes.empty(), "%s: no DRT routes configured", name());
+    // A statically attached switch may have no selected traffic paths (for
+    // example, an unused part of a cyclic fabric). Its links must still
+    // handshake and synchronize. Unknown requests use the normal reject path.
     std::map<uint16_t, unsigned> decoderCounts;
     for (const auto &decoder : decoders)
         fatal_if(++decoderCounts[decoder.hostPid] > 32,
@@ -236,13 +239,17 @@ StaticPbrSwitch::forward(unsigned ingress, unsigned inputChannel,
              ingress);
     const auto &destination = ports.at(output);
     if (destination.kind == PortKind::Host) {
-        panic_if(pbr::isRequest(message) || message.dpid != destination.pid,
-                 "%s: request or incorrect DPID routed to host edge", name());
+        panic_if((pbr::isRequest(message) || pbr::isBIRsp(message)) ||
+                 message.dpid != destination.pid,
+                 "%s: downstream message or incorrect DPID routed to host edge", name());
+        if (pbr::isBISnp(message))
+            message.biId = message.spid;
         message.format = pbr::Format::Host;
         message.spid = message.dpid = message.ldid = 0;
     } else if (destination.kind == PortKind::MLD) {
-        panic_if(!pbr::isRequest(message) || message.dpid != destination.pid,
-                 "%s: response or incorrect DPID routed to MLD edge", name());
+        panic_if((!pbr::isRequest(message) && !pbr::isBIRsp(message)) ||
+                 message.dpid != destination.pid,
+                 "%s: upstream message or incorrect DPID routed to MLD edge", name());
         const auto ld = hostToLd.find({output, message.spid});
         if (ld == hostToLd.end()) {
             rejectRequest(ingress, inputChannel, message,
@@ -250,7 +257,13 @@ StaticPbrSwitch::forward(unsigned ingress, unsigned inputChannel,
             return;
         }
         message.format = pbr::Format::MLD;
-        message.ldid = ld->second;
+        if (pbr::isBIRsp(message)) {
+            // BISnp/BIRsp carry the link-local LD in BI-ID, not LD-ID.
+            message.biId = ld->second;
+            message.ldid = 0;
+        } else {
+            message.ldid = ld->second;
+        }
         message.spid = message.dpid = 0;
     }
     queue(output, ingress, inputChannel, message);
@@ -290,6 +303,8 @@ StaticPbrSwitch::onMessage(unsigned link, const Message &wire)
     }
     const unsigned inputChannel = pbr::creditChannel(message);
     const bool request = pbr::isRequest(message);
+    if (pbr::isBISnp(message)) ++biSnoops;
+    if (pbr::isBIRsp(message)) ++biResponses;
     ++ports[link].received;
     ++inflight;
     if (request) {
@@ -302,28 +317,42 @@ StaticPbrSwitch::onMessage(unsigned link, const Message &wire)
 
     const auto &source = ports[link];
     if (source.kind == PortKind::Host) {
-        panic_if(!request || message.format != pbr::Format::Host,
-                 "%s: host edge requires a host-format request", name());
+        panic_if((!request && !pbr::isBIRsp(message)) ||
+                 message.format != pbr::Format::Host,
+                 "%s: host edge requires a host-format downstream message", name());
         message.format = pbr::Format::PBR;
         message.spid = source.pid;
         message.ldid = 0;
-        const auto *decoder = decodeAddress(source.pid, message.hpa,
-                                             message.length);
-        if (!decoder) {
-            rejectRequest(link, inputChannel, message, pbr::Status::DecodeError);
-            return;
+        if (pbr::isBIRsp(message)) {
+            // Host-side BI-ID identifies the originating device edge PID.
+            // No HPA is present in BIRsp, so never use the address table here.
+            message.dpid = message.biId;
+            message.biId = 0;
+        } else {
+            const auto *decoder = decodeAddress(source.pid, message.hpa,
+                                                 message.length);
+            if (!decoder) {
+                rejectRequest(link, inputChannel, message, pbr::Status::DecodeError);
+                return;
+            }
+            message.dpid = decoder->targetPid;
         }
-        message.dpid = decoder->targetPid;
     } else if (source.kind == PortKind::MLD) {
-        panic_if(request || message.format != pbr::Format::MLD,
-                 "%s: MLD edge requires an MLD-format response", name());
-        const auto owner = ldToHost.find({link, message.ldid});
+        panic_if(request || pbr::isBIRsp(message) ||
+                 message.format != pbr::Format::MLD,
+                 "%s: MLD edge requires an MLD-format upstream message", name());
+        const uint16_t sourceLd = pbr::isBISnp(message) ?
+            message.biId : message.ldid;
+        panic_if(sourceLd > 15,
+                 "%s: MLD BI-ID must contain only the low four LD bits", name());
+        const auto owner = ldToHost.find({link, sourceLd});
         panic_if(owner == ldToHost.end(),
-                 "%s: response from unbound LD %u on port %u", name(),
-                 message.ldid, link);
+                 "%s: message from unbound LD %u on port %u", name(),
+                 sourceLd, link);
         message.format = pbr::Format::PBR;
         message.dpid = owner->second;
-        message.spid = message.ldid = 0;
+        message.spid = pbr::isBISnp(message) ? source.pid : 0;
+        message.ldid = message.biId = 0;
     } else {
         panic_if(message.format != pbr::Format::PBR,
                  "%s: FPort requires PBR format", name());
@@ -466,6 +495,8 @@ StaticPbrSwitch::result() const
         << ",\"writes\":" << writes << ",\"inflight\":" << inflight
         << ",\"queued\":" << queued << ",\"arbitrations\":" << arbitrations
         << ",\"error_responses\":" << errorResponses
+        << ",\"bi_snoops\":" << biSnoops
+        << ",\"bi_responses\":" << biResponses
         << ",\"local_bindings\":" << localBindings
         << ",\"decoder_count\":" << decoders.size()
         << ",\"binding_count\":" << bindings.size()

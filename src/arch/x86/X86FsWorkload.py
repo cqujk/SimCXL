@@ -81,6 +81,10 @@ class X86FsLinux(X86FsWorkload):
     cxx_header = "arch/x86/linux/fs_workload.hh"
     cxx_class = "gem5::X86ISA::FsLinux"
 
+    wb_mtrr_ranges = VectorParam.AddrRange(
+        [], "Optional firmware-initialized WB variable MTRRs; default type UC"
+    )
+
     e820_table = Param.X86E820Table(
         X86E820Table(), "E820 map of physical memory"
     )

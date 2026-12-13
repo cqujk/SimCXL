@@ -16,7 +16,9 @@ FabricTest::FabricTest(const SimBricksCXLFabricTestParams &p)
       baseAddress(p.base_address), windowSize(p.window_size),
       transactions(p.transactions), boundaryOffset(p.boundary_offset),
       accessSize(p.access_size), firstRequest(p.first_request),
-      burstStart(p.burst_start), expectedFirstResponse(p.expected_first_response),
+      burstStart(p.burst_start), requestInterval(p.request_interval), readStart(p.read_start),
+      destinationOrder(p.destination_order), targetWindowBases(p.target_window_bases),
+      expectedFirstResponse(p.expected_first_response),
       requireRetry(p.require_retry), responseStall(p.response_stall),
       pauseWallMs(p.pause_wall_ms),
       requestorId(p.system->getRequestorId(this)),
@@ -25,8 +27,8 @@ FabricTest::FabricTest(const SimBricksCXLFabricTestParams &p)
       pauseEvent([this] { pause(); }, name() + ".pause"),
       responseRetryEvent([this] { retryResponse(); }, name() + ".response_retry")
 {
-    fatal_if(!transactions || transactions > 1024,
-             "CXL test transaction count must be in [1,1024]");
+    fatal_if(!transactions || transactions > 30000,
+             "CXL test transaction count must be in [1,30000]");
     fatal_if(windowSize < (transactions + 2) * 64 ||
              baseAddress > MaxAddr - windowSize,
              "CXL test address window is too small or overflows");
@@ -39,6 +41,31 @@ FabricTest::FabricTest(const SimBricksCXLFabricTestParams &p)
              "CXL test boundary must leave room on both sides");
     fatal_if(!firstRequest || burstStart <= firstRequest,
              "CXL test requires a nonzero initial time before the burst");
+    fatal_if(destinationOrder != "legacy" && destinationOrder != "alternating" &&
+             destinationOrder != "grouped" && destinationOrder != "round-robin",
+             "unknown CXL destination order");
+    const bool twoWindows = destinationOrder == "alternating" || destinationOrder == "grouped";
+    fatal_if(twoWindows && (!boundaryOffset || transactions % 2),
+             "controlled destination order requires two windows and an even count");
+    fatal_if(twoWindows &&
+             (boundaryOffset < (transactions/2+1)*64 ||
+              windowSize-boundaryOffset < (transactions/2+1)*64),
+             "controlled destination order exceeds an HDM window");
+    fatal_if(destinationOrder == "round-robin" &&
+             (targetWindowBases.empty() || targetWindowBases.size() > 32 ||
+              transactions < targetWindowBases.size()),
+             "round-robin source needs 1..32 targets and at least one request per target");
+    fatal_if(destinationOrder != "round-robin" && !targetWindowBases.empty(),
+             "target windows require round-robin order");
+    for (const Addr base : targetWindowBases) {
+        fatal_if((base & 63) || base < baseAddress || base >= baseAddress + windowSize ||
+                 (transactions + 1ULL)*64 > baseAddress + windowSize - base,
+                 "round-robin target is unaligned or outside the source span");
+    }
+    fatal_if(requestInterval && requestInterval > (MaxTick-burstStart)/transactions,
+             "CXL test issue schedule overflows");
+    fatal_if(readStart && readStart <= burstStart + (transactions-1)*requestInterval,
+             "fixed read start must follow the intended write stream");
 }
 
 Port &
@@ -69,6 +96,16 @@ FabricTest::startup()
 Addr
 FabricTest::address(unsigned index) const
 {
+    if (destinationOrder == "round-robin")
+        return targetWindowBases[index % targetWindowBases.size()] +
+            (index / targetWindowBases.size() + 1ULL) * 64;
+    if (destinationOrder != "legacy") {
+        const bool far = destinationOrder == "alternating" ? index % 2 :
+            index >= transactions / 2;
+        const unsigned line = destinationOrder == "alternating" ? index / 2 :
+            index % (transactions / 2);
+        return baseAddress + (far ? boundaryOffset : 0) + (line + 1) * 64;
+    }
     if (boundaryOffset) {
         const unsigned pair = index / 2;
         if (pair & 1)
@@ -86,6 +123,15 @@ uint8_t
 FabricTest::referenceByte(unsigned host, unsigned index, unsigned byte)
 {
     return static_cast<uint8_t>(31 + host * 97 + index * 19 + byte * 7);
+}
+
+unsigned
+FabricTest::dataIndex(unsigned index) const
+{
+    // Controlled orders write identical bytes to identical addresses; only
+    // the temporal permutation and therefore Tag/address association changes.
+    return destinationOrder == "alternating" ?
+        index / 2 + (index % 2) * (transactions / 2) : index;
 }
 
 uint32_t
@@ -119,6 +165,15 @@ FabricTest::drive()
     while (phase == Phase::Initial ||
            (phase == Phase::Writes && writesSent < transactions) ||
            (phase == Phase::Reads && readsSent < transactions)) {
+        if (phase != Phase::Initial && requestInterval) {
+            const unsigned index = phase == Phase::Writes ? writesSent : readsSent;
+            const Tick intended = phaseStart + index * requestInterval;
+            if (curTick() < intended) {
+                panic_if(sendEvent.scheduled(), "duplicate paced issue event");
+                schedule(sendEvent, intended);
+                return;
+            }
+        }
         if (!pending) {
             const unsigned index = phase == Phase::Writes ? writesSent : readsSent;
             pendingMetadata = {phase, index,
@@ -132,7 +187,7 @@ FabricTest::drive()
             pending->allocate();
             for (unsigned i = 0; i < accessSize; ++i)
                 pending->getPtr<uint8_t>()[i] = phase == Phase::Writes
-                    ? referenceByte(hostId, index, i) : 0;
+                    ? referenceByte(hostId, dataIndex(index), i) : 0;
         }
         PacketPtr packet = pending;
         const Metadata metadata = pendingMetadata;
@@ -163,6 +218,7 @@ FabricTest::beginBurst()
     panic_if(initialCompleted != 1 || phase != Phase::Waiting,
              "CXL test initial read did not finish before its write burst");
     phase = Phase::Writes;
+    phaseStart = curTick();
     drive();
 }
 
@@ -189,7 +245,7 @@ FabricTest::receive(PacketPtr packet)
         const auto *data = packet->getConstPtr<uint8_t>();
         for (unsigned i = 0; i < accessSize; ++i) {
             const uint8_t expected = metadata.phase == Phase::Initial ? 0
-                : referenceByte(hostId, metadata.index, i);
+                : referenceByte(hostId, dataIndex(metadata.index), i);
             panic_if(data[i] != expected,
                      "CXL host %u phase %s index %u byte %u has %u, expected %u",
                      hostId, phaseName(metadata.phase), metadata.index, i,
@@ -212,7 +268,10 @@ FabricTest::receive(PacketPtr packet)
             panic_if(writesSent != transactions || pending,
                      "CXL test completed writes that were not all accepted");
             phase = Phase::Reads;
-            schedule(sendEvent, curTick());
+            panic_if(readStart && curTick() >= startTick + readStart,
+                     "writes did not drain before fixed read phase");
+            phaseStart = readStart ? startTick + readStart : curTick();
+            schedule(sendEvent, phaseStart);
         }
     } else {
         ++readsCompleted;
@@ -288,6 +347,10 @@ FabricTest::result() const
         << ",\"response_rejects\":" << responseRejects
         << ",\"response_retries\":" << responseRetries
         << ",\"max_outstanding\":" << maxOutstanding
+        << ",\"request_interval_ticks\":" << requestInterval
+        << ",\"read_start_ticks\":" << readStart
+        << ",\"destination_order\":\"" << destinationOrder << "\""
+        << ",\"target_window_count\":" << targetWindowBases.size()
         << ",\"outstanding\":" << outstanding.size() << ",\"events\":[";
     for (size_t i = 0; i < records.size(); ++i) {
         if (i)

@@ -998,6 +998,14 @@ X86KvmCPU::updateKvmStateMSRs()
     }
 
     setMSRs(msrs);
+    const auto expectedMtrr = tc->readMiscRegNoEffect(misc_reg::DefType);
+    if (expectedMtrr & 0x800) {
+        const auto actualMtrr = getMSR(0x2ff);
+        panic_if(actualMtrr != expectedMtrr,
+                 "KVM: enabled MTRR state lost: expected=%#llx actual=%#llx",
+                 (unsigned long long)expectedMtrr,
+                 (unsigned long long)actualMtrr);
+    }
 }
 
 void
@@ -1587,9 +1595,13 @@ X86KvmCPU::setCPUID(const Kvm::CPUIDVector &cpuid)
 void
 X86KvmCPU::setMSRs(const struct kvm_msrs &msrs)
 {
-    if (ioctl(KVM_SET_MSRS, (void *)&msrs) == -1)
-        panic("KVM: Failed to set guest MSRs (errno: %i)\n",
-              errno);
+    const int written = ioctl(KVM_SET_MSRS, (void *)&msrs);
+    if (written == -1)
+        panic("KVM: Failed to set guest MSRs (errno: %i)\n", errno);
+    panic_if(unsigned(written) != msrs.nmsrs,
+             "KVM: partial MSR write %u/%u; rejected index=%#x value=%#llx",
+             written, msrs.nmsrs, msrs.entries[written].index,
+             (unsigned long long)msrs.entries[written].data);
 }
 
 void
@@ -1607,9 +1619,12 @@ X86KvmCPU::setMSRs(const KvmMSRVector &msrs)
 void
 X86KvmCPU::getMSRs(struct kvm_msrs &msrs) const
 {
-    if (ioctl(KVM_GET_MSRS, (void *)&msrs) == -1)
-        panic("KVM: Failed to get guest MSRs (errno: %i)\n",
-              errno);
+    const int read = ioctl(KVM_GET_MSRS, (void *)&msrs);
+    if (read == -1)
+        panic("KVM: Failed to get guest MSRs (errno: %i)\n", errno);
+    panic_if(unsigned(read) != msrs.nmsrs,
+             "KVM: partial MSR read %u/%u; rejected index=%#x",
+             read, msrs.nmsrs, msrs.entries[read].index);
 }
 
 
@@ -1657,6 +1672,21 @@ X86KvmCPU::getMsrIntersection() const
                 warn("kvm-x86: MSR (0x%x) unsupported by gem5. Skipping.\n",
                      *it);
             }
+        }
+        // Some nested KVM implementations omit architectural MTRRs from the
+        // migration index list even though GET/SET_MSRS supports them. When
+        // firmware enabled MTRRs, synchronize their writable state explicitly
+        // in both directions. MTRRcap (0xfe) is read-only and is not included.
+        if (tc->readMiscRegNoEffect(misc_reg::DefType) & 0x800) {
+            for (uint32_t index = 0x200; index <= 0x20f; ++index)
+                if (std::find(cachedMsrIntersection.begin(),
+                              cachedMsrIntersection.end(), index) ==
+                    cachedMsrIntersection.end())
+                    cachedMsrIntersection.push_back(index);
+            if (std::find(cachedMsrIntersection.begin(),
+                          cachedMsrIntersection.end(), uint32_t(0x2ff)) ==
+                cachedMsrIntersection.end())
+                cachedMsrIntersection.push_back(0x2ff);
         }
     }
 

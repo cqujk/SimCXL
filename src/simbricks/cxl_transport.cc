@@ -13,12 +13,53 @@
 #include "base/logging.hh"
 #include "sim/core.hh"
 #include "sim/sim_exit.hh"
+#include "simbricks/cxl_pbr_wire.hh"
 
 namespace gem5::simbricks::cxl
 {
 namespace {
 constexpr uint64_t Magic = 0x43584c5342463031ULL;
 constexpr uint64_t Protocol = 0x43584c4d454d0001ULL;
+// Host IPC representation, NOT the CXL bit layout. A whole semantic flit is
+// published atomically; its virtual wire cost remains 256B. No DATA slot
+// carries a tag/pointer. Keep base-protocol ownership/timestamp at byte63/48.
+struct HeaderWire {
+    uint64_t tag, address;
+    uint16_t spid, dpid, ldid, length, biId, biTag;
+    uint8_t opcode, format, coherent, exclusive, meta, snoop;
+    uint32_t status;
+};
+struct SlotWire {
+    uint8_t kind, format, count, reserved;
+    HeaderWire headers[3];
+    uint8_t raw[16];
+};
+struct FlitWire {
+    Message base;
+    uint16_t occupied, headerSlots, dataSlots, trailerSlots;
+    uint16_t headers, carriedIn, carriedOut, reserved;
+    SlotWire slots[15];
+};
+constexpr size_t PackedEntryBytes = 4096;
+static_assert(sizeof(FlitWire) <= PackedEntryBytes);
+HeaderWire headerWire(const pbr::Transaction &t)
+{
+    return {t.tag, t.hpa, t.spid, t.dpid, t.ldid, t.length,
+        t.biId, t.biTag, uint8_t(t.opcode), uint8_t(t.format),
+        uint8_t(t.coherent), uint8_t(t.needExclusive), t.metaValue,
+        t.snoopType, uint32_t(t.status)};
+}
+pbr::Transaction headerTransaction(const HeaderWire &h)
+{
+    pbr::Transaction t;
+    t.tag=h.tag; t.hpa=h.address; t.spid=h.spid; t.dpid=h.dpid;
+    t.ldid=h.ldid; t.length=h.length; t.biId=h.biId; t.biTag=h.biTag;
+    t.opcode=pbr::Opcode(h.opcode); t.format=pbr::Format(h.format);
+    t.coherent=h.coherent; t.needExclusive=h.exclusive;
+    t.metaValue=h.meta; t.snoopType=h.snoop; t.status=pbr::Status(h.status);
+    if (t.opcode == pbr::Opcode::MemWr) t.byteEnable=~uint64_t(0);
+    return t;
+}
 using Clock = std::chrono::steady_clock;
 bool expired(Clock::time_point start, uint64_t timeout)
 {
@@ -32,17 +73,18 @@ Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
                Tick wall_timeout_ms, unsigned protocol_version)
     : SimObject(p), latency(link_latency), interval(sync_interval),
       depth(queue_depth), ringEntries(ring_entries), sync(sync_),
-      wireVersion(protocol_version), creditPools(protocol_version == 1 ? 1 : 4),
+      wireVersion(protocol_version), creditPools(protocol_version == 1 ? 1 : protocol_version == 2 ? 4 : 6),
       stopFile(stop_file), wallTimeoutMs(wall_timeout_ms),
       syncEvent([this] { processSync(); }, name() + ".sync", false, -80),
       gateEvent([this] { processGate(); }, name() + ".io", false, -70),
-      stopEvent([this] { checkStop(); }, name() + ".stop")
+      stopEvent([this] { checkStop(); }, name() + ".stop"),
+      flitEvent([this] { processFlits(); }, name() + ".flit", false, 20)
 {
     fatal_if(!latency || !interval || (sync && interval > latency),
              "%s: require L>0 and I>0, and I<=L for synchronization", name());
     // Future SYNCs cannot be consumed until virtual time catches up. Reserve
     // space for every synchronization interval within one link latency too.
-    fatal_if(wireVersion != 1 && wireVersion != 2,
+    fatal_if(wireVersion != 1 && wireVersion != 2 && wireVersion != 3,
              "%s: unsupported CXL transport version", name());
     const uint64_t minimumRing =
         4ULL * depth * creditPools + 8 + (latency - 1) / interval;
@@ -54,6 +96,26 @@ Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
         traceStream.open(trace_path);
         fatal_if(!traceStream, "%s: cannot open trace %s", name(), trace_path);
     }
+}
+
+void
+Fabric::configureFlits(const std::string &mode, Tick duration,
+                      Tick timeout, const std::string &policy,
+                      const std::string &dispatch)
+{
+    fatal_if(started || (mode != "legacy" && mode != "packed") ||
+             (policy != "fifo" && policy != "critical" &&
+              policy != "slot-aware"), "%s: invalid FLIT engine settings", name());
+    packedMode = mode == "packed";
+    flitLatency = duration;
+    packTimeout = timeout;
+    packPolicy = policy;
+    fatal_if(dispatch != "slot-order" && dispatch != "ndr-first" &&
+             dispatch != "responses-first",
+             "%s: invalid host FLIT receive dispatch", name());
+    rxDispatch = dispatch;
+    fatal_if(packedMode && (wireVersion != 3 || !sync || !duration),
+             "%s: packed engine requires synchronized v3 and positive wire duration", name());
 }
 
 Fabric::~Fabric()
@@ -108,7 +170,8 @@ Fabric::init()
         p.link_latency = latency;
         p.sync_interval = interval;
         p.in_num_entries = p.out_num_entries = ringEntries;
-        p.in_entries_size = p.out_entries_size = sizeof(Message);
+        p.in_entries_size = p.out_entries_size =
+            packedMode ? PackedEntryBytes : sizeof(Message);
         p.upper_layer_proto = Protocol + wireVersion - 1;
         fatal_if(SimbricksBaseIfInit(&l.interface, &p),
                  "%s: base interface initialization failed", name());
@@ -125,7 +188,8 @@ Fabric::init()
             fatal_if(SimbricksBaseIfConnect(&l.interface),
                      "%s: connect failed: %s", name(), l.socket);
         }
-        l.outgoing = {Magic, wireVersion, l.role, sizeof(Message), depth,
+        l.outgoing = {Magic, wireVersion, l.role,
+                      unsigned(packedMode ? PackedEntryBytes : sizeof(Message)), depth,
                       latency, interval, sync ? 1U : 0U, 0x01020304,
                       {wireVersion == 1 ? 0U : creditPools, 0}};
         handshakes.push_back({&l.interface, &l.outgoing, sizeof(Intro),
@@ -138,14 +202,16 @@ Fabric::init()
         const auto &intro = l.incoming;
         fatal_if(handshakes[i].rx_intro_len != sizeof(Intro) ||
                  intro.magic != Magic || intro.version != wireVersion ||
-                 intro.role != l.peerRole || intro.messageSize != sizeof(Message) ||
+                 intro.role != l.peerRole || intro.messageSize !=
+                    (packedMode ? PackedEntryBytes : sizeof(Message)) ||
                  intro.rxDepth != depth || intro.latency != latency ||
                  intro.interval != interval || intro.sync != unsigned(sync) ||
                  intro.endian != 0x01020304 ||
                  intro.reserved[0] != (wireVersion == 1 ? 0U : creditPools),
                  "%s: incompatible CXL fabric peer on link %u", name(), i);
         auto &b = l.interface;
-        fatal_if(b.in_elen != sizeof(Message) || b.out_elen != sizeof(Message) ||
+        fatal_if(b.in_elen != (packedMode ? PackedEntryBytes : sizeof(Message)) ||
+                 b.out_elen != (packedMode ? PackedEntryBytes : sizeof(Message)) ||
                  b.in_enum < 4ULL * depth * creditPools + 8 +
                     (latency - 1) / interval ||
                  b.out_enum < 4ULL * intro.rxDepth * creditPools + 8 +
@@ -176,6 +242,8 @@ Tick Fabric::now() const { return curTick() - origin; }
 unsigned
 Fabric::messagePool(uint8_t kind) const
 {
+    if (wireVersion == 3 && kind == BISnoop) return 4;
+    if (wireVersion == 3 && kind == BIResponse) return 5;
     panic_if(kind < ReadReq || kind > WriteResp,
              "%s: invalid data message type", name());
     return wireVersion == 1 ? 0 : kind - ReadReq;
@@ -187,7 +255,10 @@ Fabric::reserveTx(unsigned index, unsigned channel)
     panic_if(quiesced, "%s: transmission after terminal quiesce", name());
     auto &l = *links.at(index);
     panic_if(channel >= creditPools, "%s: invalid credit channel", name());
-    if (!l.credits[channel]) return false;
+    if (!l.credits[channel]) {
+        ++l.creditBlockedAttempts[channel];
+        return false;
+    }
     --l.credits[channel];
     ++l.reserved[channel];
     return true;
@@ -202,9 +273,250 @@ Fabric::sendReserved(unsigned index, const Message &message)
     panic_if(!l.reserved[channel],
              "%s: invalid/unreserved data transmission", name());
     --l.reserved[channel];
+    if (packedMode) {
+        l.packQueue.push_back({message, curTick()});
+        l.peakPackQueue = std::max<uint64_t>(l.peakPackQueue, l.packQueue.size());
+        trace("pack_enqueue", index, message);
+        wakeFlits();
+        return;
+    }
     l.pending.push_back(message);
     flushBlocking();
     scheduleSync();
+}
+
+void
+Fabric::wakeFlits()
+{
+    if (!packedMode || !started || quiesced) return;
+    if (!flitEvent.scheduled()) schedule(flitEvent, curTick());
+    else if (flitEvent.when() > curTick()) reschedule(flitEvent, curTick());
+}
+
+void
+Fabric::processFlits()
+{
+    Tick next = MaxTick;
+    for (unsigned index = 0; index < links.size(); ++index) {
+        auto &l = *links[index];
+        if (l.serializing) {
+            if (l.finish > curTick()) {
+                next = std::min(next, l.finish);
+                continue;
+            }
+            if (!sendFlit(index)) {
+                // Ring availability is a host implementation resource. Do
+                // not invent virtual stalls: pump/flush under the existing
+                // wall timeout, as for the original semantic transport.
+                const auto start = Clock::now();
+                while (!sendFlit(index)) {
+                    pump(); flush();
+                    fatal_if(expired(start, wallTimeoutMs),
+                        "%s: packed output ring timeout", name());
+                    std::this_thread::yield();
+                }
+            }
+            l.serializing = false;
+            l.activeMessages.clear();
+        }
+        if (l.packQueue.empty() && !l.packer.hasPending()) continue;
+        std::vector<pbr::Transaction> available;
+        available.reserve(l.packQueue.size());
+        for (const auto &q : l.packQueue) available.push_back(pbr::decode(q.message));
+        const auto policy = packPolicy == "critical" ? pbr::slot::Policy::Critical :
+            packPolicy == "slot-aware" ? pbr::slot::Policy::SlotAware :
+            pbr::slot::Policy::Fifo;
+        auto packed = l.packer.preview(available, policy);
+        Tick deadline = l.packQueue.empty() ? curTick() :
+            l.packQueue.front().enqueued + packTimeout;
+        if (packPolicy == "critical") {
+            for (const auto &t : available) {
+                const auto c = pbr::channel(t);
+                if (c == pbr::Channel::BIRsp || c == pbr::Channel::BISnp ||
+                    c == pbr::Channel::NDR ||
+                    (c == pbr::Channel::RwD && t.coherent))
+                    deadline = curTick();
+            }
+        }
+        if (!packed.full && !l.packer.hasPending() && curTick() < deadline) {
+            next = std::min(next, deadline);
+            continue;
+        }
+        panic_if(!packed.flit.occupied,
+                 "%s: packing engine made no progress", name());
+        l.activeFlit = packed.flit;
+        std::vector<bool> used(l.packQueue.size(), false);
+        for (auto i : packed.consumed) {
+            panic_if(i >= used.size() || used[i], "%s: invalid packing selection", name());
+            used[i] = true;
+            l.packingWait += curTick() - l.packQueue[i].enqueued;
+            l.activeMessages.push_back(l.packQueue[i].message);
+        }
+        for (size_t i = used.size(); i-- > 0;)
+            if (used[i]) l.packQueue.erase(l.packQueue.begin() + i);
+        l.packer.commit(packed);
+        l.serializing = true;
+        l.finish = curTick() + flitLatency;
+        traceFlit("flit_tx_start", index, l.activeFlit);
+        next = std::min(next, l.finish);
+    }
+    if (next != MaxTick) {
+        if (flitEvent.scheduled()) reschedule(flitEvent, next);
+        else schedule(flitEvent, next);
+    }
+    scheduleSync();
+}
+
+bool
+Fabric::sendFlit(unsigned index)
+{
+    auto &l = *links[index];
+    // Publish already queued credit returns first so local output order
+    // agrees with timestamps and the normal flush path.
+    flush();
+    if (!l.pending.empty()) return false;
+    auto *out = SimbricksBaseIfOutAlloc(&l.interface, now());
+    if (!out) return false;
+    FlitWire wire{};
+    setType(wire.base, PackedFlit);
+    wire.base.timestamp = now() + latency;
+    wire.base.transaction = l.flitsSent;
+    wire.occupied = l.activeFlit.occupied;
+    wire.headerSlots = l.activeFlit.headerSlots;
+    wire.dataSlots = l.activeFlit.dataSlots;
+    wire.trailerSlots = l.activeFlit.trailerSlots;
+    wire.headers = l.activeFlit.headers;
+    wire.carriedIn = l.activeFlit.carriedIn;
+    wire.carriedOut = l.activeFlit.carriedOut;
+    for (unsigned i = 0; i < 15; ++i) {
+        const auto &s = l.activeFlit.slots[i];
+        auto &dst = wire.slots[i];
+        dst.kind = uint8_t(s.kind);
+        dst.format = s.format;
+        dst.count = s.headers.size();
+        panic_if(dst.count > 3, "%s: too many headers in slot", name());
+        for (unsigned h = 0; h < dst.count; ++h)
+            dst.headers[h] = headerWire(s.headers[h]);
+        std::copy(s.raw.begin(), s.raw.end(), dst.raw);
+    }
+    auto *dst = reinterpret_cast<volatile uint8_t *>(out);
+    const auto *src = reinterpret_cast<const uint8_t *>(&wire);
+    for (size_t b = 0; b < sizeof(wire); ++b)
+        if (b != offsetof(Message, own_type)) dst[b] = src[b];
+    SimbricksBaseIfOutSend(&l.interface, out, PackedFlit);
+    ++l.flitsSent;
+    l.occupiedSlots += l.activeFlit.occupied;
+    l.headerSlots += l.activeFlit.headerSlots;
+    l.dataSlots += l.activeFlit.dataSlots;
+    l.trailerSlots += l.activeFlit.trailerSlots;
+    l.packedMessages += l.activeMessages.size();
+    l.carryFlits += l.activeFlit.carriedOut != 0;
+    traceFlit("flit_send", index, l.activeFlit);
+    for (const auto &m : l.activeMessages) {
+        ++l.sent;
+        trace("wire_send", index, m);
+    }
+    if (sync) l.nextSync = SimbricksBaseIfOutNextSync(&l.interface);
+    return true;
+}
+
+void
+Fabric::receiveFlit(unsigned index, volatile const void *input)
+{
+    auto &l = *links[index];
+    FlitWire wire{};
+    const auto *src = reinterpret_cast<volatile const uint8_t *>(input);
+    auto *dst = reinterpret_cast<uint8_t *>(&wire);
+    for (size_t b = 0; b < sizeof(wire); ++b) dst[b] = src[b];
+    fatal_if(wire.base.transaction != l.flitsReceived,
+             "%s: missing/duplicate/out-of-order packed FLIT", name());
+    pbr::slot::Flit flit;
+    flit.occupied=wire.occupied; flit.headerSlots=wire.headerSlots;
+    flit.dataSlots=wire.dataSlots; flit.trailerSlots=wire.trailerSlots;
+    flit.headers=wire.headers; flit.carriedIn=wire.carriedIn;
+    flit.carriedOut=wire.carriedOut;
+    fatal_if(flit.carriedIn != l.decoder.pendingSlots(),
+             "%s: inconsistent incoming rollover state", name());
+    unsigned occupied=0, headerSlots=0, rawSlots=0, headers=0;
+    for (unsigned i = 0; i < 15; ++i) {
+        const auto &s = wire.slots[i];
+        auto &target = flit.slots[i];
+        fatal_if(s.kind > uint8_t(pbr::slot::Kind::Raw) || s.count > 3,
+                 "%s: malformed packed slot", name());
+        target.kind = pbr::slot::Kind(s.kind);
+        target.format = s.format;
+        occupied += target.kind != pbr::slot::Kind::Empty;
+        headerSlots += target.kind == pbr::slot::Kind::Header;
+        rawSlots += target.kind == pbr::slot::Kind::Raw;
+        headers += s.count;
+        for (unsigned h = 0; h < s.count; ++h) {
+            auto t = headerTransaction(s.headers[h]);
+            const auto c = pbr::creditChannel(t);
+            fatal_if(l.rxUsed[c] >= depth,
+                     "%s: packed message credit overflow", name());
+            ++l.rxUsed[c];
+            l.peakRxUsed[c] = std::max<uint64_t>(l.peakRxUsed[c], l.rxUsed[c]);
+            target.headers.push_back(t);
+        }
+        std::copy_n(s.raw, 16, target.raw.begin());
+    }
+    auto restored = l.decoder.consume(flit);
+    fatal_if(flit.occupied != occupied || flit.headerSlots != headerSlots ||
+             flit.dataSlots + flit.trailerSlots != rawSlots ||
+             flit.headers != headers ||
+             flit.carriedOut != l.decoder.pendingSlots(),
+             "%s: inconsistent semantic FLIT accounting", name());
+    ++l.flitsReceived;
+    traceFlit("flit_recv", index, flit);
+    if (rxDispatch != "slot-order" && l.role == Host) {
+        // A host microarchitecture ablation: decode/associate all raw data
+        // identically, then prioritize complete NDR from this SAME flit.
+        // Keep NDR FIFO order, including Cmp vs BIConflictAck (Table3-58).
+        // This is not a wire reordering or a change to switch forwarding.
+        std::stable_partition(restored.begin(), restored.end(), [this](const auto &t) {
+            return rxDispatch == "ndr-first" ? pbr::channel(t) == pbr::Channel::NDR :
+                !pbr::isBISnp(t);
+        });
+    }
+    for (const auto &t : restored) {
+        auto m = pbr::encode(t);
+        m.timestamp = wire.base.timestamp;
+        ++l.received;
+        staged.push_back({index, l.arrival++, m});
+        trace("wire_recv", index, m);
+    }
+}
+
+void
+Fabric::traceFlit(const std::string &event, unsigned index,
+                  const pbr::slot::Flit &flit)
+{
+    if (!traceStream) return;
+    traceStream << "{\"event\":\"" << event << "\",\"tick\":" << curTick()
+        << ",\"relative_tick\":" << relativeTick() << ",\"link\":" << index
+        << ",\"flit_bytes\":256,\"occupied_slots\":" << flit.occupied
+        << ",\"header_slots\":" << flit.headerSlots
+        << ",\"data_slots\":" << flit.dataSlots
+        << ",\"trailer_slots\":" << flit.trailerSlots
+        << ",\"headers\":" << flit.headers
+        << ",\"carry_in\":" << flit.carriedIn
+        << ",\"carry_out\":" << flit.carriedOut << ",\"slots\":[";
+    for (unsigned i = 0; i < 15; ++i) {
+        if (i) traceStream << ',';
+        const auto &s = flit.slots[i];
+        traceStream << "{\"kind\":" << unsigned(s.kind)
+            << ",\"format\":" << unsigned(s.format) << ",\"messages\":[";
+        for (size_t j = 0; j < s.headers.size(); ++j) {
+            if (j) traceStream << ',';
+            const auto &t = s.headers[j];
+            traceStream << "{\"tag\":" << t.tag << ",\"channel\":"
+                << pbr::creditChannel(t) << ",\"opcode\":" << unsigned(t.opcode)
+                << ",\"coherent\":" << unsigned(t.coherent) << '}';
+        }
+        traceStream << "]}";
+    }
+    traceStream << "]}\n";
+    traceStream.flush();
 }
 
 void
@@ -271,6 +583,13 @@ Fabric::pump()
                      (unsigned long long)in->header.timestamp,
                      (unsigned long long)now());
             Message message{};
+            if (ty == PackedFlit) {
+                fatal_if(!packedMode, "%s: packed FLIT on legacy link", name());
+                receiveFlit(i, in);
+                SimbricksBaseIfInDone(&l.interface, in);
+                progress = true;
+                continue;
+            }
             if (ty != SIMBRICKS_PROTO_MSG_TYPE_SYNC) {
                 const auto *src = reinterpret_cast<volatile const uint8_t *>(in);
                 auto *dst = reinterpret_cast<uint8_t *>(&message);
@@ -294,6 +613,7 @@ Fabric::pump()
                 fatal_if(l.rxUsed[channel] >= depth,
                          "%s: invalid CXL message or input overflow", name());
                 ++l.rxUsed[channel];
+                l.peakRxUsed[channel] = std::max<uint64_t>(l.peakRxUsed[channel], l.rxUsed[channel]);
                 ++l.received;
                 staged.push_back({i, l.arrival++, message});
                 trace("wire_recv", i, message);
@@ -451,6 +771,7 @@ Fabric::quiesceTransport()
     if (syncEvent.scheduled()) deschedule(syncEvent);
     if (gateEvent.scheduled()) deschedule(gateEvent);
     if (stopEvent.scheduled()) deschedule(stopEvent);
+    if (flitEvent.scheduled()) deschedule(flitEvent);
     started = false;
     quiesced = true;
 }
@@ -460,7 +781,8 @@ Fabric::transportIdle() const
 {
     if (!staged.empty()) return false;
     for (const auto &l : links) {
-        if (!l->pending.empty()) return false;
+        if (!l->pending.empty() || !l->packQueue.empty() || l->serializing ||
+            l->packer.hasPending() || !l->decoder.idle()) return false;
         for (unsigned c = 0; c < creditPools; ++c)
             if (l->rxUsed[c] || l->reserved[c] ||
                 l->credits[c] != l->peerDepth) return false;
@@ -477,10 +799,11 @@ Fabric::checkStop()
             Tick stop;
             fatal_if(!(file >> stop), "%s: stop file must contain a Tick", name());
             if (sync) {
-                fatal_if(stop <= curTick(), "%s: coordinated stop tick already passed", name());
+                fatal_if(stop <= now() || stop > MaxTick - origin,
+                         "%s: coordinated relative stop tick already passed or overflows", name());
                 fatal_if(!modelIdle() || !transportIdle(),
                          "%s: requested coordinated stop before fabric drained", name());
-                exitSimLoop("CXL fabric coordinated stop", 0, stop);
+                exitSimLoop("CXL fabric coordinated stop", 0, origin + stop);
                 stopScheduled = true;
             } else if (modelIdle() && transportIdle()) {
                 exitSimLoop("CXL fabric coordinated stop");
@@ -496,18 +819,24 @@ Fabric::trace(const std::string &event, unsigned link, const Message &m, Tick au
 {
     if (!traceStream) return;
     traceStream << "{\"event\":\"" << event << "\",\"tick\":" << curTick()
+        << ",\"relative_tick\":" << relativeTick()
         << ",\"link\":" << link << ",\"txn\":" << m.transaction
         << ",\"host\":" << m.host << ",\"address\":" << m.address
         << ",\"length\":" << m.length << ",\"aux\":" << aux
         << ",\"type\":" << unsigned(type(m));
-    if (wireVersion == 2) {
+    if (wireVersion >= 2) {
         traceStream << ",\"spid\":" << (m.host & 0xffff)
             << ",\"dpid\":" << (m.host >> 16)
             << ",\"ld_id\":" << (m.context & 0xffff)
             << ",\"opcode\":" << ((m.context >> 16) & 0xff)
             << ",\"channel\":" << ((m.context >> 24) & 0xff)
-            << ",\"format\":" << m.flags << ",\"flit_bytes\":256"
-            << ",\"status\":" << m.status;
+            << ",\"format\":" << m.flags << ",\"flit_bytes\":"
+            << (packedMode ? 0 : 256)
+            << ",\"status\":" << m.status
+            << ",\"coherent\":" << ((m.context >> 32) & 1)
+            << ",\"exclusive\":" << ((m.context >> 33) & 1)
+            << ",\"bi_id\":" << ((m.context >> 40) & 0xfff)
+            << ",\"bi_tag\":" << ((m.context >> 52) & 0xfff);
     }
     traceStream << "}\n";
     traceStream.flush();
@@ -518,7 +847,15 @@ Fabric::transportJson() const
 {
     std::ostringstream out;
     out << "{\"sync\":" << (sync ? "true" : "false")
+        << ",\"origin_tick\":" << origin
+        << ",\"relative_tick\":" << relativeTick()
         << ",\"protocol_version\":" << wireVersion
+        << ",\"flit_mode\":\"" << (packedMode ? "packed" : "legacy") << "\""
+        << ",\"pack_policy\":\"" << packPolicy << "\""
+        << ",\"rx_dispatch\":\"" << rxDispatch << "\""
+        << ",\"rx_dispatch_scope\":\"host-only-same-flit\""
+        << ",\"pack_timeout_ticks\":" << packTimeout
+        << ",\"flit_latency_ticks\":" << flitLatency
         << ",\"credit_channels\":" << creditPools
         << ",\"quiesced\":" << (quiesced ? "true" : "false")
         << ",\"gate_events\":" << gateCount << ",\"links\":[";
@@ -526,6 +863,17 @@ Fabric::transportJson() const
         if (i) out << ',';
         const auto &l = *links[i];
         out << "{\"sent\":" << l.sent << ",\"received\":" << l.received
+            << ",\"actual_flits_sent\":" << (packedMode ? l.flitsSent : l.sent)
+            << ",\"actual_flits_received\":" << (packedMode ? l.flitsReceived : l.received)
+            << ",\"flit_wire_bytes\":" << 256 * (packedMode ? l.flitsSent : l.sent)
+            << ",\"packed_messages\":" << l.packedMessages
+            << ",\"slot_occupied\":" << l.occupiedSlots
+            << ",\"slot_header\":" << l.headerSlots
+            << ",\"slot_data\":" << l.dataSlots
+            << ",\"slot_trailer\":" << l.trailerSlots
+            << ",\"carry_flits\":" << l.carryFlits
+            << ",\"packing_wait_ticks\":" << l.packingWait
+            << ",\"peak_pack_queue_messages\":" << l.peakPackQueue
             << ",\"sync_sent\":" << l.syncSent
             << ",\"sync_received\":" << l.syncReceived
             << ",\"credit_sent\":" << l.creditSent
@@ -536,12 +884,14 @@ Fabric::transportJson() const
                 std::accumulate(l.rxUsed.begin(), l.rxUsed.end(), 0U)
             << ",\"reserved\":" <<
                 std::accumulate(l.reserved.begin(), l.reserved.end(), 0U);
-        if (wireVersion == 2) {
+        if (wireVersion >= 2) {
             out << ",\"channels\":[";
             for (unsigned c = 0; c < creditPools; ++c) {
                 if (c) out << ',';
                 out << "{\"channel\":" << c << ",\"tx_credits\":" << l.credits[c]
                     << ",\"rx_used\":" << l.rxUsed[c]
+                    << ",\"peak_rx_used\":" << l.peakRxUsed[c]
+                    << ",\"credit_blocked_attempts\":" << l.creditBlockedAttempts[c]
                     << ",\"reserved\":" << l.reserved[c] << '}';
             }
             out << ']';

@@ -83,7 +83,7 @@ def verify(snapshot, results, output, args):
             raise RuntimeError(f"{name}: missing checked test completion: {tester}")
         if tester.get("rejected") != tester.get("retries"):
             raise RuntimeError(f"{name}: unmatched gem5 request retries")
-        if args.transactions > snapshot["transport"]["queue_depth"] and not tester.get("retries", 0):
+        if args.transactions > model.get("pending_limit", snapshot["transport"]["queue_depth"]) and not tester.get("retries", 0):
             raise RuntimeError(f"{name}: bounded outstanding/retry path was not exercised")
         tx_events, rx_events = _events(result, "tx"), _events(result, "rx")
         if len(tx_events) != expected["sent"] or len(rx_events) != expected["sent"]:
@@ -130,18 +130,18 @@ def verify(snapshot, results, output, args):
             raise RuntimeError(f"{name}: unexpected protocol/decode errors")
         transport = model.get("transport", {})
         expected_links = len(node.get("ports", [])) if node["kind"] == "switch" else 1
-        if (transport.get("sync") is not True or transport.get("protocol_version") != 2
-                or transport.get("credit_channels") != 4
+        if (transport.get("sync") is not True or transport.get("protocol_version") != 3
+                or transport.get("credit_channels") != 6
                 or len(transport.get("links", [])) != expected_links):
             raise RuntimeError(f"{name}: synchronized physical links do not match topology")
         for link in transport["links"]:
             if link.get("rx_used") != 0 or link.get("reserved") != 0:
                 raise RuntimeError(f"{name}: link credit/buffer occupancy did not drain")
-            if link.get("tx_credits") != 4 * snapshot["transport"]["queue_depth"]:
-                raise RuntimeError(f"{name}: one of the four channel credit pools did not drain")
+            if link.get("tx_credits") != 6 * snapshot["transport"]["queue_depth"]:
+                raise RuntimeError(f"{name}: one of the six channel credit pools did not drain")
             channels = link.get("channels", [])
-            if (len(channels) != 4
-                    or sorted(channel.get("channel", -1) for channel in channels) != list(range(4))):
+            if (len(channels) != 6
+                    or sorted(channel.get("channel", -1) for channel in channels) != list(range(6))):
                 raise RuntimeError(f"{name}: missing or duplicate per-channel credit state")
             for channel in channels:
                 if (channel.get("tx_credits") != snapshot["transport"]["queue_depth"]
@@ -177,7 +177,8 @@ def verify(snapshot, results, output, args):
             for decoder in sorted(decoders, key=lambda item: item["base"]):
                 dpa_base += decoder["dpa_skip"]
                 expected_decoders.append({"hpa_base": decoder["base"], "size": decoder["size"],
-                                          "dpa_skip": decoder["dpa_skip"], "dpa_base": dpa_base})
+                                          "dpa_skip": decoder["dpa_skip"], "dpa_base": dpa_base,
+                                          "coherent": decoder.get("coherent", False)})
                 dpa_base += decoder["size"]
             if ld.get("dpa_limit") != dpa_base or ld.get("decoders") != expected_decoders:
                 raise RuntimeError(f"{name}.LD{ld_id}: installed HPA-to-DPA state differs from snapshot")

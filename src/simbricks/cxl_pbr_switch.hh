@@ -20,11 +20,12 @@ namespace gem5::simbricks::cxl
 
 /**
  * Statically configured PBR data plane with independently shared physical
- * outputs.  VH/HDM decoding and MLD conversion live at the edges; transit
+ * outputs.  Source/HPA decoding and MLD conversion live at the edges; transit
  * forwarding uses only the destination PID.  Tags are never rewritten.
  *
  * This is a transaction/semantic-Flit model, not a PCIe configuration-space
- * implementation.  The tables describe the state after control-plane setup.
+ * implementation.  The four direct lookup relations describe the state after control-plane setup.
+ * No VCS/vPPB objects are instantiated; legacy binding rows are optional.
  */
 class StaticPbrSwitch : public Fabric
 {
@@ -89,6 +90,7 @@ class StaticPbrSwitch : public Fabric
     uint64_t reads = 0;
     uint64_t writes = 0;
     uint64_t errorResponses = 0;
+    uint64_t biSnoops = 0, biResponses = 0;
     uint64_t arbitrations = 0;
     uint64_t localBindings = 0;
     uint64_t inflight = 0;

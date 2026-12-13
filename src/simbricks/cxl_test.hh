@@ -53,6 +53,10 @@ class FabricTest : public SimObject
     const unsigned accessSize;
     const Tick firstRequest;
     const Tick burstStart;
+    const Tick requestInterval;
+    const Tick readStart;
+    const std::string destinationOrder;
+    const std::vector<Addr> targetWindowBases;
     const Tick expectedFirstResponse;
     const bool requireRetry;
     const Tick responseStall;
@@ -60,6 +64,7 @@ class FabricTest : public SimObject
     const RequestorID requestorId;
     Tick startTick = 0;
     Tick firstResponse = 0;
+    Tick phaseStart = 0;
     Phase phase = Phase::Initial;
     PacketPtr pending = nullptr;
     Metadata pendingMetadata{};
@@ -90,6 +95,7 @@ class FabricTest : public SimObject
     void retryResponse();
     bool receive(PacketPtr packet);
     Addr address(unsigned index) const;
+    unsigned dataIndex(unsigned index) const;
     static uint8_t referenceByte(unsigned host, unsigned index, unsigned byte);
     static uint32_t checksum(PacketPtr packet);
     static const char *phaseName(Phase p);

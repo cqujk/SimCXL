@@ -15,18 +15,19 @@
 namespace gem5::simbricks::cxl::pbr
 {
 
-constexpr unsigned WireVersion = 2;
-constexpr uint32_t EnvelopeMagic = 0x43585032;
+constexpr unsigned WireVersion = 3;
+constexpr uint32_t EnvelopeMagic = 0x43585033;
 constexpr uint64_t DecoderGranularity = 1ULL << 28;
 constexpr unsigned CacheLineBytes = 64;
-constexpr unsigned CreditChannels = 4;
+constexpr unsigned CreditChannels = 6;
 constexpr uint16_t LocalPid = 0xfff;
 
 enum class Format : uint8_t { Host = 0, MLD = 1, PBR = 2 };
 // Values are private ABI identifiers, not specification opcode bitfields.
 enum class Opcode : uint8_t {
     MemRd = 0, MemWr = 1, MemWrPtl = 2, MemData = 3, Cmp = 4,
-    BISnp = 5, BIRsp = 6 // Reserved extension points; rejected in this version.
+    BISnp = 5, BIRsp = 6, // Conservative BISnpInv / BIRspI policy.
+    MemInv = 7, CmpS = 8, CmpE = 9, BIConflict = 10, BIConflictAck = 11
 };
 enum class Channel : uint8_t {
     Req = 0, RwD = 1, DRS = 2, NDR = 3, BISnp = 4, BIRsp = 5
@@ -43,6 +44,9 @@ struct Transaction
     uint64_t byteEnable = 0;
     uint16_t spid = 0, dpid = 0, ldid = 0;
     uint16_t length = CacheLineBytes;
+    bool coherent = false, needExclusive = false;
+    uint8_t metaValue = 0, snoopType = 0;
+    uint16_t biId = 0, biTag = 0;
     Format format = Format::Host;
     Opcode opcode = Opcode::MemRd;
     Status status = Status::Success;
@@ -53,7 +57,20 @@ inline bool validPid(uint16_t pid) { return pid < LocalPid; }
 inline bool isRequest(const Transaction &t)
 {
     return t.opcode == Opcode::MemRd || t.opcode == Opcode::MemWr ||
-        t.opcode == Opcode::MemWrPtl;
+        t.opcode == Opcode::MemWrPtl || t.opcode == Opcode::MemInv ||
+        t.opcode == Opcode::BIConflict;
+}
+inline bool isBISnp(const Transaction &t) { return t.opcode == Opcode::BISnp; }
+inline bool isBIRsp(const Transaction &t) { return t.opcode == Opcode::BIRsp; }
+inline bool hasData(const Transaction &t)
+{
+    return t.opcode == Opcode::MemWr || t.opcode == Opcode::MemWrPtl ||
+        t.opcode == Opcode::MemData || t.opcode == Opcode::BIConflict;
+}
+inline bool isCompletion(const Transaction &t)
+{
+    return t.opcode == Opcode::Cmp || t.opcode == Opcode::CmpS ||
+        t.opcode == Opcode::CmpE;
 }
 inline bool isRead(const Transaction &t)
 {
@@ -62,11 +79,16 @@ inline bool isRead(const Transaction &t)
 inline Channel channel(const Transaction &t)
 {
     switch (t.opcode) {
-      case Opcode::MemRd: return Channel::Req;
+      case Opcode::MemRd:
+      case Opcode::MemInv: return Channel::Req;
       case Opcode::MemWr:
-      case Opcode::MemWrPtl: return Channel::RwD;
+      case Opcode::MemWrPtl:
+      case Opcode::BIConflict: return Channel::RwD;
       case Opcode::MemData: return Channel::DRS;
-      case Opcode::Cmp: return Channel::NDR;
+      case Opcode::Cmp:
+      case Opcode::CmpS:
+      case Opcode::CmpE:
+      case Opcode::BIConflictAck: return Channel::NDR;
       case Opcode::BISnp: return Channel::BISnp;
       case Opcode::BIRsp: return Channel::BIRsp;
     }
@@ -76,7 +98,7 @@ inline unsigned creditChannel(const Transaction &t)
 {
     const auto c = static_cast<unsigned>(channel(t));
     if (c >= CreditChannels)
-        throw std::invalid_argument("BI/shared-memory channels are not enabled");
+        throw std::invalid_argument("invalid message channel");
     return c;
 }
 inline uint64_t byteMask(uint64_t address, unsigned length)
@@ -111,13 +133,28 @@ inline void validate(const Transaction &t)
         static_cast<uint32_t>(Status::Malformed))
         throw std::invalid_argument("unknown CXL response status");
     if (t.format == Format::PBR) {
-        if (!validPid(t.dpid) || (isRequest(t) && !validPid(t.spid)) || t.ldid)
+        if (!validPid(t.dpid) ||
+            ((isRequest(t) || isBISnp(t) || isBIRsp(t)) && !validPid(t.spid)) ||
+            t.ldid || t.biId)
             throw std::invalid_argument("invalid PID or LD-ID on PBR link");
-        if (!isRequest(t) && t.spid)
+        if (!isRequest(t) && !isBISnp(t) && !isBIRsp(t) && t.spid)
             throw std::invalid_argument("ordinary PBR responses have no SPID");
     } else if (t.spid || t.dpid || t.ldid > 15 ||
                (t.format == Format::Host && t.ldid)) {
         throw std::invalid_argument("invalid HBR host/MLD identifiers");
+    }
+    if (t.metaValue > 3 || t.snoopType > 3 || t.biId > 0xfff ||
+        t.biTag > 0xfff)
+        throw std::invalid_argument("invalid coherence fields");
+    if (isBISnp(t) || isBIRsp(t)) {
+        if (!t.coherent || t.ldid || t.byteEnable || t.length != 64 ||
+            (isBISnp(t) && (t.hpa & 63)) ||
+            (isBIRsp(t) && t.hpa))
+            throw std::invalid_argument("invalid BI message");
+        if (t.format == Format::MLD && t.biId > 15)
+            throw std::invalid_argument("MLD BI-ID must contain a four-bit LD");
+    } else if (t.biId || t.biTag) {
+        throw std::invalid_argument("ordinary message has BI identifiers");
     }
     if (isRequest(t)) {
         if (t.status != Status::Success ||
@@ -131,7 +168,7 @@ inline void validate(const Transaction &t)
             throw std::invalid_argument("MemWr must be an aligned full line");
         if (t.opcode == Opcode::MemWrPtl && t.byteEnable != mask)
             throw std::invalid_argument("partial write byte enables mismatch");
-    } else if (t.hpa || t.byteEnable) {
+    } else if (!isBISnp(t) && (t.hpa || t.byteEnable)) {
         throw std::invalid_argument("response must not depend on a request address");
     }
 }
@@ -146,6 +183,7 @@ inline Transaction responseFor(const Transaction &request, Status status)
     result.format = request.format;
     result.opcode = isRead(request) ? Opcode::MemData : Opcode::Cmp;
     result.status = status;
+    result.coherent = request.coherent;
     if (request.format == Format::PBR) result.dpid = request.spid;
     if (request.format == Format::MLD) result.ldid = request.ldid;
     return result;

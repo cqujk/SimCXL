@@ -18,6 +18,7 @@ extern "C" {
 #include "sim/eventq.hh"
 #include "sim/sim_object.hh"
 #include "simbricks/cxl_transport_message.hh"
+#include "simbricks/cxl_flit_engine.hh"
 
 namespace gem5::simbricks::cxl
 {
@@ -42,13 +43,26 @@ class Fabric : public SimObject
         SimbricksBaseIfSHMPool pool{};
         Intro outgoing{}, incoming{};
         // Version 1 has one aggregate pool. Version 2 keeps Req, RwD, DRS
-        // and NDR independent, so responses cannot be trapped behind requests.
-        std::array<unsigned, 4> credits{}, rxUsed{}, reserved{};
+        // and NDR independent; version 3 also separates BISnp and BIRsp.
+        std::array<unsigned, 6> credits{}, rxUsed{}, reserved{};
+        std::array<uint64_t, 6> creditBlockedAttempts{}, peakRxUsed{};
+        uint64_t peakPackQueue = 0;
         unsigned peerDepth = 0;
         Tick nextSync = 0;
         uint64_t sent = 0, received = 0, syncSent = 0, syncReceived = 0;
         uint64_t creditSent = 0, creditReceived = 0, arrival = 0;
         std::deque<Message> pending;
+        struct Queued { Message message; Tick enqueued; };
+        std::deque<Queued> packQueue;
+        pbr::slot::Packer packer;
+        pbr::slot::Decoder decoder;
+        pbr::slot::Flit activeFlit;
+        std::vector<Message> activeMessages;
+        bool serializing = false;
+        Tick finish = 0;
+        uint64_t flitsSent = 0, flitsReceived = 0, occupiedSlots = 0;
+        uint64_t headerSlots = 0, dataSlots = 0, trailerSlots = 0;
+        uint64_t packedMessages = 0, carryFlits = 0, packingWait = 0;
         bool initialized = false;
     };
     struct Staged { unsigned link; uint64_t order; Message message; };
@@ -61,11 +75,15 @@ class Fabric : public SimObject
     Tick origin = 0;
     bool started = false, dispatching = false, stopScheduled = false;
     bool quiesced = false;
+    bool packedMode = false;
+    Tick flitLatency = 0, packTimeout = 0;
+    std::string packPolicy = "fifo";
+    std::string rxDispatch = "slot-order";
     uint64_t gateCount = 0;
     std::vector<std::unique_ptr<Link>> links;
     std::vector<Staged> staged;
     std::ofstream traceStream;
-    EventFunctionWrapper syncEvent, gateEvent, stopEvent;
+    EventFunctionWrapper syncEvent, gateEvent, stopEvent, flitEvent;
 
     bool pump();
     bool flush();
@@ -77,6 +95,11 @@ class Fabric : public SimObject
     void checkStop();
     void scheduleSync();
     unsigned messagePool(uint8_t type) const;
+    void processFlits();
+    void wakeFlits();
+    void receiveFlit(unsigned, volatile const void *);
+    bool sendFlit(unsigned);
+    void traceFlit(const std::string &, unsigned, const pbr::slot::Flit &);
 
   protected:
     Fabric(const SimObjectParams &, Tick link_latency, Tick sync_interval,
@@ -85,6 +108,9 @@ class Fabric : public SimObject
            Tick wall_timeout_ms, unsigned protocol_version = 1);
     unsigned addLink(const std::string &socket, const std::string &shm,
                      bool listen, uint32_t localRole, uint32_t peerRole);
+    void configureFlits(const std::string &mode, Tick duration,
+                        Tick timeout, const std::string &policy,
+                        const std::string &dispatch = "slot-order");
     virtual void onMessage(unsigned link, const Message &) = 0;
     virtual void onCredit(unsigned link) {}
     virtual bool modelIdle() const = 0;
@@ -103,6 +129,8 @@ class Fabric : public SimObject
     void init() override;
     void startup() override;
     void pollFunctional();
+    /** Link time is relative to activation, allowing independent OS fast-forward. */
+    Tick relativeTick() const { return started || quiesced ? now() : 0; }
     /** Terminal, idle-only teardown before draining local backend events. */
     void quiesceTransport();
     virtual std::string result() const = 0;

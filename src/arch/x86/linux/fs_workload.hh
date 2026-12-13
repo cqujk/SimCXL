@@ -38,7 +38,10 @@
 #ifndef __ARCH_X86_LINUX_FS_WORKLOAD_HH__
 #define __ARCH_X86_LINUX_FS_WORKLOAD_HH__
 
+#include <vector>
+
 #include "arch/x86/bios/e820.hh"
+#include "base/addr_range.hh"
 #include "arch/x86/fs_workload.hh"
 #include "params/X86FsLinux.hh"
 
@@ -52,6 +55,7 @@ class FsLinux : public X86ISA::FsWorkload
 {
   protected:
     E820Table *e820Table;
+    const std::vector<AddrRange> wbMtrrRanges;
 
   public:
     typedef X86FsLinuxParams Params;

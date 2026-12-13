@@ -251,6 +251,11 @@ class Request : public Extensible<Request>
             remote TLB Sync request has completed */
         TLBI_EXT_SYNC_COMP          = 0x0000800000000000,
 
+        /** A CXL early-conflict probe precedes the blocked external fill.
+         * Only the external CXL coherence adapter may set this internal flag.
+         */
+        CXL_BI_EARLY                = 0x0001000000000000,
+
         /**
          * These flags are *not* cleared when a Request object is
          * reused (assigned a new address).

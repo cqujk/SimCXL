@@ -113,9 +113,11 @@ def verify(snapshot, results, args):
         if fabric.get("errors", 0) or fabric.get("error_responses", 0) or fabric.get("decode_errors", 0) or fabric.get("access_errors", 0):
             raise RuntimeError(f"{name}: unexpected CXL diagnostics")
         transport = fabric["transport"]
-        if not transport["sync"] or transport["protocol_version"] != 2:
-            raise RuntimeError(f"{name}: benchmark must use synchronous PBR v2")
+        if not transport["sync"] or transport["protocol_version"] != 3:
+            raise RuntimeError(f"{name}: benchmark must use synchronous PBR v3")
         for link in transport["links"]:
+            if len(link["channels"]) != 6:
+                raise RuntimeError(f"{name}: expected six protocol-v3 credit classes")
             if any(c["rx_used"] or c["reserved"] or c["tx_credits"] != snapshot["transport"]["queue_depth"]
                    for c in link["channels"]):
                 raise RuntimeError(f"{name}: credit channel did not drain")

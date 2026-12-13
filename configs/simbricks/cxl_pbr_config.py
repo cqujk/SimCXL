@@ -1,9 +1,10 @@
-"""Validate and compile a static, private CXL HDM-H/PBR topology.
+"""Validate and compile a static pooled/shared CXL/PBR topology.
 
 This module deliberately has no gem5 imports.  It is the boundary between a
 declarative topology and the startup snapshot consumed by the model processes.
 Addresses are bytes; human input may use explicit binary or decimal suffixes.
-No runtime FM, interleaving, shared backing, BI, or dynamic binding is accepted.
+No runtime FM or interleaving is accepted. Sharing requires explicit coherent
+windows and exact same-group backing aliases; routing uses four direct tables.
 """
 
 import argparse
@@ -23,7 +24,9 @@ FEATURES = {"runtime_fm": False, "sharing": False, "bi": False,
 TRANSPORT = {"link_latency_ps": 10000, "sync_interval_ps": 10000,
              "queue_depth": 2, "ring_entries": 128,
              "send_latency_ps": 2000, "route_latency_ps": 10000,
-             "wall_timeout_ms": 120000}
+             "wall_timeout_ms": 120000, "slot_mode": "legacy",
+             "pack_timeout_ps": 0, "pack_policy": "fifo",
+             "rx_dispatch": "slot-order"}
 
 
 def quantity(value, label="quantity"):
@@ -120,20 +123,29 @@ def normalize_topology(source):
     _keys(source.get("features", {}), FEATURES, "features")
     features = {**FEATURES, **source.get("features", {})}
     _keys(features, FEATURES, "features")
-    if features != FEATURES or any(type(features[key]) is not type(value) for key, value in FEATURES.items()):
-        raise ValueError("only private pooling, 1-way decode, and preconfigured control state are supported")
+    if (any(type(features[key]) is not type(value) for key, value in FEATURES.items())
+            or features["runtime_fm"] or features["interleave_ways"] != 1
+            or features["sharing"] != features["bi"]):
+        raise ValueError("sharing and BI must be enabled together; only 1-way decode and preconfigured control state are supported")
     result["features"] = features
     _keys(source.get("transport", {}), TRANSPORT, "transport")
     transport = {**TRANSPORT, **source.get("transport", {})}
     _keys(transport, TRANSPORT, "transport")
-    transport = {key: quantity(value, "transport." + key) for key, value in transport.items()}
-    if not all(transport[key] > 0 for key in TRANSPORT):
+    transport = {key: value if key in ("slot_mode", "pack_policy", "rx_dispatch") else
+                 quantity(value, "transport." + key)
+                 for key, value in transport.items()}
+    if transport["slot_mode"] not in ("legacy", "packed") or transport["pack_policy"] not in ("fifo", "slot-aware", "critical"):
+        raise ValueError("transport: invalid slot_mode or pack_policy")
+    if transport["rx_dispatch"] not in ("slot-order", "ndr-first", "responses-first"):
+        raise ValueError("transport: invalid rx_dispatch")
+    if not all(transport[key] > 0 for key in TRANSPORT
+               if key not in ("slot_mode", "pack_timeout_ps", "pack_policy", "rx_dispatch")):
         raise ValueError("transport: all parameters must be positive")
     if transport["sync_interval_ps"] > transport["link_latency_ps"]:
         raise ValueError("transport: sync interval must not exceed link latency")
     if transport["queue_depth"] > 256:
         raise ValueError("transport: queue_depth must be <=256")
-    minimum = 16 * transport["queue_depth"] + 8 + (
+    minimum = 24 * transport["queue_depth"] + 8 + (
         transport["link_latency_ps"] - 1) // transport["sync_interval_ps"]
     if transport["ring_entries"] < minimum:
         raise ValueError(f"transport: ring_entries must be >= {minimum}")
@@ -161,8 +173,15 @@ def normalize_topology(source):
                 raise ValueError(f"{name}: duplicate host PID or test pattern ID")
             host_pids.add(node["pid"])
             host_ids.add(node["host_id"])
-            node["windows"] = [_window(item, name + ".window")
-                               for item in _array(_required(raw, "windows", name), name + ".windows")]
+            node["windows"] = []
+            for item in _array(_required(raw, "windows", name), name + ".windows"):
+                window = _window(item, name + ".window", ("coherent",))
+                coherent = item.get("coherent", False)
+                if type(coherent) is not bool or (coherent and not features["sharing"]):
+                    raise ValueError(f"{name}: coherent windows require sharing and BI")
+                if coherent:
+                    window["coherent"] = True
+                node["windows"].append(window)
             if not node["windows"]:
                 raise ValueError(f"{name}: no host windows")
             _nonoverlap([(w["base"], w["size"]) for w in node["windows"]], name)
@@ -241,10 +260,21 @@ def normalize_topology(source):
             backend = quantity(raw.get("backend_base", 0), name + ".backend_base")
             if not capacity or capacity & (capacity - 1) or backend + capacity >= ADDRESS_LIMIT:
                 raise ValueError(f"{name}: native backend capacity must be a nonoverflowing power of two")
+            if backend % 64:
+                raise ValueError(f"{name}: native backend_base must be 64B cacheline aligned")
             node.update(capacity=capacity, backend_base=backend, ld_decoders=[])
             by_ld = defaultdict(list)
             for decoder in _array(_required(raw, "ld_decoders", name), name + ".ld_decoders"):
-                item = _window(decoder, name + ".ld_decoder", ("ld_id", "dpa_skip", "backing_base"))
+                item = _window(decoder, name + ".ld_decoder", ("ld_id", "dpa_skip", "backing_base", "coherent", "share_group"))
+                coherent = decoder.get("coherent", False)
+                if type(coherent) is not bool or (coherent and not features["sharing"]):
+                    raise ValueError(f"{name}: coherent LD decoder requires sharing and BI")
+                if coherent:
+                    item["coherent"] = True
+                if "share_group" in decoder:
+                    if not coherent:
+                        raise ValueError(f"{name}: share_group requires a coherent LD decoder")
+                    item["share_group"] = _name(decoder["share_group"], name + ".share_group")
                 item["ld_id"] = quantity(_required(decoder, "ld_id", name), name + ".ld_id")
                 item["dpa_skip"] = quantity(decoder.get("dpa_skip", 0), name + ".dpa_skip")
                 item["backing_base"] = quantity(_required(decoder, "backing_base", name), name + ".backing_base")
@@ -270,8 +300,16 @@ def normalize_topology(source):
                     node["ld_decoders"].append(decoder)
                 if base + extent > capacity:
                     raise ValueError(f"{name}.LD{ld}: DPA exceeds device capacity")
-                backing_ranges.append((base, extent))
-            _nonoverlap(backing_ranges, name + " private LD backing")
+                backing_ranges.append((base, extent, ld, decoders))
+            for i, (base, extent, ld, decoders) in enumerate(backing_ranges):
+                for other_base, other_extent, other_ld, other_decoders in backing_ranges[:i]:
+                    if max(base, other_base) >= min(base + extent, other_base + other_extent):
+                        continue
+                    groups = {d.get("share_group") for d in decoders + other_decoders}
+                    if (not features["sharing"] or base != other_base or extent != other_extent
+                            or not all(d.get("coherent", False) for d in decoders + other_decoders)
+                            or len(groups) != 1 or None in groups):
+                        raise ValueError(f"{name}: overlapping LD backing / sharing needs exact coherent aliases with the same share_group")
         else:
             raise ValueError(f"{name}: kind must be host, switch, or device")
         nodes.append(node)
@@ -281,6 +319,7 @@ def normalize_topology(source):
     by_name = {n["id"]: n for n in nodes}
     host_by_pid = {n["pid"]: n for n in nodes if n["kind"] == "host"}
     physical_targets = {port["pid"] for n in nodes if n["kind"] == "switch" for port in n["ports"]}
+    device_targets = {port["pid"] for n in nodes if n["kind"] == "switch" for port in n["ports"] if port["kind"] == "mld"}
     if not host_pids <= physical_targets:
         raise ValueError("each host PID needs a corresponding switch Host Edge port")
     links, peers, dependencies = [], {}, {name: set() for name in names}
@@ -331,8 +370,12 @@ def normalize_topology(source):
         ports = {p["name"]: p for p in node["ports"]}
         fabric_pids = {p["pid"] for p in node["ports"] if p["kind"] == "fabric"}
         for decoder in node["decoders"]:
+            if features["sharing"] and decoder["target_pid"] not in device_targets:
+                raise ValueError("shared four-table routing requires a final device DSP PID; FPorts do not rewrite DPID")
             if decoder["host_pid"] not in host_by_pid or decoder["target_pid"] not in physical_targets:
                 raise ValueError(f'{node["id"]}: decoder uses unknown host or target PID')
+        if features["sharing"] and node["bindings"]:
+            raise ValueError("shared four-table routing does not use virtual port bindings")
         for binding in node["bindings"]:
             if binding["host_pid"] not in host_by_pid or binding["local_fabric_pid"] not in fabric_pids:
                 raise ValueError(f'{node["id"]}: binding must target a local Fabric Port PID')
@@ -401,6 +444,8 @@ def _trace_paths(topology, peers=None):
                 request_path.append(node["id"])
                 local_fabric = {p["pid"] for p in node["ports"] if p["kind"] == "fabric"}
                 if target in local_fabric:
+                    if topology["features"]["sharing"]:
+                        raise ValueError("shared four-table routing requires a final device DSP PID; FPorts do not rewrite DPID")
                     if {"host_pid": host["pid"], "local_fabric_pid": target} not in node["bindings"]:
                         raise ValueError(f'{node["id"]}: missing vDSP/vUSP binding for host {host["id"]}')
                     target = decoder(node, host["pid"], window["base"], window["size"])
@@ -419,7 +464,9 @@ def _trace_paths(topology, peers=None):
                         raise ValueError(f'{peer_node}.LD{ld}: missing device HDM coverage')
                     owner = ownership.setdefault((peer_node, ld), host["id"])
                     if owner != host["id"]:
-                        raise ValueError(f'{peer_node}.LD{ld}: shared LD is unsupported')
+                        raise ValueError(f'{peer_node}.LD{ld}: the same LD cannot identify two host interfaces')
+                    if bool(window.get("coherent", False)) != bool(matched[0].get("coherent", False)):
+                        raise ValueError(f'{peer_node}.LD{ld}: host and device coherent region attributes differ')
                     return_node, return_ingress = node, output["name"]
                     break
                 if output["kind"] != "fabric":
@@ -444,6 +491,7 @@ def _trace_paths(topology, peers=None):
                 return_node, return_ingress = nodes[peer_node], peer_port
             paths.append({"host": host["id"], "host_pid": host["pid"], **window,
                           "device": device["id"], "ld_id": ld,
+                          "device_pid": target,
                           "request_switches": request_path, "response_switches": response_path,
                           "request_channels": request_channels, "response_channels": response_channels})
     # A loop-free individual path is not sufficient: paths for different hosts
@@ -512,6 +560,8 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
             lo, hi = node["windows"][0]["base"], max(w["base"] + w["size"] for w in node["windows"])
             params.update(host_pid=node["pid"], base_address=lo, size=f"{hi-lo}B",
                           ranges=[f'{w["base"]},{w["size"]}' for w in node["windows"]])
+            if any(w.get("coherent", False) for w in node["windows"]):
+                params["coherent_ranges"] = [f'{w["base"]},{w["size"]}' for w in node["windows"] if w.get("coherent", False)]
             endpoint = name + ".link"
             link = endpoint_links[endpoint]
             params.update(socket=link["socket"], shm_path=link["shm"], listen=link["listen"] == endpoint)
@@ -535,6 +585,9 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
             params.update(socket=link["socket"], shm_path=link["shm"], listen=link["listen"] == endpoint,
                           backend_base=node["backend_base"], capacity=f'{node["capacity"]}B',
                           ld_decoders=[f'{d["ld_id"]},{d["base"]},{d["size"]},{d["dpa_skip"]},{d["backing_base"]}' for d in node["ld_decoders"]])
+            if any(d.get("coherent", False) for d in node["ld_decoders"]):
+                params["coherent_ranges"] = [f'{d["ld_id"]},{d["base"]},{d["size"]}' for d in node["ld_decoders"] if d.get("coherent", False)]
+                params["shared_backing"] = topology["features"]["sharing"]
             extra = {"backend": {"backend_base": node["backend_base"], "capacity_bytes": node["capacity"]},
                      "ld_decoders": node["ld_decoders"]}
         nodes[name] = {"id": name, "kind": kind, "params": params, **extra}
