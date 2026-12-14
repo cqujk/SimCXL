@@ -78,6 +78,18 @@ def run(args, case, spec):
                 wall_seconds=metrics['wall_seconds'])
 
 
+def workloads():
+    cases = {c['name']: c for c in locality.cases()}
+    for mode in ('fifo', 'voq'):
+        for name, cycle, width, depth in [
+                ('g0-o0-alternating-immediate', 1000, 16, 2),
+                ('g0-o0-grouped-wait8', 1000, 16, 2),
+                ('g4000-o48000-alternating-legacy', 750, 12, 1)]:
+            case = dict(cases[name], name=f'{mode}-{name}')
+            spec = dict(mode=mode, cycle_ps=cycle, beat_bytes=width, depth=depth)
+            yield case, spec
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
@@ -87,17 +99,10 @@ def main():
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
     args.gem5 = args.gem5.resolve()
-    cases = {c['name']: c for c in locality.cases()}
     results = []
-    for mode in ('fifo', 'voq'):
-        for name, cycle, width, depth in [
-                ('g0-o0-alternating-immediate', 1000, 16, 2),
-                ('g0-o0-grouped-wait8', 1000, 16, 2),
-                ('g4000-o48000-alternating-legacy', 750, 12, 1)]:
-            case = dict(cases[name], name=f'{mode}-{name}')
-            spec = dict(mode=mode, cycle_ps=cycle, beat_bytes=width, depth=depth)
-            results.append(run(args, case, spec))
-            write_json(args.output / 'verified.json', results)
+    for case, spec in workloads():
+        results.append(run(args, case, spec))
+        write_json(args.output / 'verified.json', results)
     print(f'PASS: {len(results)} verified six-process trials')
 
 

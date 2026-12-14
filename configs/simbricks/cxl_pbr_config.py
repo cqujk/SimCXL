@@ -190,11 +190,14 @@ def normalize_topology(source):
             _keys(raw, ("id", "kind", "ports", "decoders", "bindings", "ld_mappings", "routes", "crossbar"), name)
             if "crossbar" in raw:
                 spec = raw["crossbar"]
-                _keys(spec, ("mode", "cycle_ps", "beat_bytes", "depth"), name + ".crossbar")
+                _keys(spec, ("mode", "cycle_ps", "beat_bytes", "depth", "execution"), name + ".crossbar")
                 mode = _required(spec, "mode", name + ".crossbar")
                 if mode not in ("fifo", "voq"):
                     raise ValueError(f"{name}: crossbar mode must be fifo or voq")
-                xbar = {"mode": mode}
+                execution = spec.get("execution", "cycle")
+                if execution not in ("cycle", "event", "sparse"):
+                    raise ValueError(f"{name}: invalid crossbar execution")
+                xbar = {"mode": mode, "execution": execution}
                 for key, default, maximum in (("cycle_ps", 1000, 2**32-1),
                                                ("beat_bytes", 16, 256),
                                                ("depth", 4, 2**32-1)):
@@ -595,7 +598,8 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
                           routes=[f'{index[r["ingress"]]},{r["dpid"]},{index[r["egress"]]}' for r in node["routes"]])
             if "crossbar" in node:
                 xbar = node["crossbar"]
-                params.update(xbar_mode=xbar["mode"], xbar_cycle=f'{xbar["cycle_ps"]}ps',
+                params.update(xbar_execution=xbar["execution"],
+                              xbar_mode=xbar["mode"], xbar_cycle=f'{xbar["cycle_ps"]}ps',
                               xbar_bytes=xbar["beat_bytes"], xbar_depth=xbar["depth"])
             extra = {"ports": node["ports"]}
         else:

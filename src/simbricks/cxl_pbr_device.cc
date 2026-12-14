@@ -80,7 +80,7 @@ PooledMemoryDevice::PooledMemoryDevice(
     const CXLPooledMemoryDeviceParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
       memSide(name() + ".mem_side", *this), backendBase(p.backend_base),
       capacity(p.capacity), depth(p.queue_depth),
       requestLatency(p.request_latency), responseLatency(p.response_latency),

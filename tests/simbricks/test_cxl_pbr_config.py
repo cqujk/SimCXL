@@ -64,10 +64,15 @@ class StaticPbrConfigTest(unittest.TestCase):
         nodes = config.compile_topology(normal, "/tmp/pbr-test")["nodes"]
         self.assertNotIn("xbar_mode", nodes["switch2"]["params"])
         params = nodes["switch1"]["params"]
+        self.assertEqual(params["xbar_execution"], "cycle")
+        for engine in ("event", "sparse"):
+            self.node("switch1")["crossbar"]["execution"] = engine
+            switch = config.compile_topology(self.source, "/tmp/pbr-test")["nodes"]["switch1"]
+            self.assertEqual(switch["params"]["xbar_execution"], engine)
         self.assertEqual((params["xbar_mode"], params["xbar_cycle"],
                           params["xbar_bytes"], params["xbar_depth"]),
                          ("voq", "750ps", 16, 1))
-        for key, value in (("mode", "bogus"), ("cycle_ps", 0), ("beat_bytes", 257),
+        for key, value in (("mode", "bogus"), ("execution", "unknown"), ("cycle_ps", 0), ("beat_bytes", 257),
                            ("depth", -1), ("depth", True), ("extra", 1)):
             with self.subTest(key=key, value=value):
                 self.node("switch1")["crossbar"] = {"mode": "fifo", key: value}

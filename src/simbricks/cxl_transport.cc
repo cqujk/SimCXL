@@ -4,6 +4,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
+#include <fcntl.h>
 #include <limits>
 #include <numeric>
 #include <sstream>
@@ -70,9 +71,11 @@ bool expired(Clock::time_point start, uint64_t timeout)
 Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
                unsigned queue_depth, unsigned ring_entries, bool sync_,
                const std::string &trace_path, const std::string &stop_file,
-               Tick wall_timeout_ms, unsigned protocol_version)
+               Tick wall_timeout_ms, unsigned protocol_version,
+               bool parallel_start)
     : SimObject(p), latency(link_latency), interval(sync_interval),
       depth(queue_depth), ringEntries(ring_entries), sync(sync_),
+      parallelStart(parallel_start),
       wireVersion(protocol_version), creditPools(protocol_version == 1 ? 1 : protocol_version == 2 ? 4 : 6),
       stopFile(stop_file), wallTimeoutMs(wall_timeout_ms),
       syncEvent([this] { processSync(); }, name() + ".sync", false, -80),
@@ -132,6 +135,8 @@ Fabric::~Fabric()
         if (b.shm && b.shm->base) SimbricksBaseIfSHMPoolUnmap(b.shm);
         if (!l.listener && b.shm) std::free(b.shm);
         if (l.listener) {
+            if (parallelStart)
+                ::unlink((l.socket + ".ready").c_str());
             ::unlink(l.socket.c_str());
             ::unlink(l.shmPath.c_str());
         }
@@ -184,7 +189,15 @@ Fabric::init()
                      "%s: shared-memory creation failed", name());
             fatal_if(SimbricksBaseIfListen(&l.interface, &l.pool),
                      "%s: listener failed: %s", name(), l.socket);
-        } else {
+            if (parallelStart) {
+                // Socket existence alone only proves bind(), not listen().
+                // The launcher supplies a private, fresh directory per trial.
+                const int fd = ::open((l.socket + ".ready").c_str(),
+                                      O_CREAT | O_EXCL | O_WRONLY, 0600);
+                fatal_if(fd < 0, "%s: cannot signal listener %s", name(), l.socket);
+                ::close(fd);
+            }
+        } else if (!parallelStart) {
             fatal_if(SimbricksBaseIfConnect(&l.interface),
                      "%s: connect failed: %s", name(), l.socket);
         }
@@ -194,6 +207,24 @@ Fabric::init()
                       {wireVersion == 1 ? 0U : creditPools, 0}};
         handshakes.push_back({&l.interface, &l.outgoing, sizeof(Intro),
                               &l.incoming, sizeof(Intro)});
+    }
+    // Publish ALL local listeners before waiting for any connector. Preserve
+    // the original port/handshake order, and do not change virtual time.
+    if (parallelStart) {
+        const auto start = Clock::now();
+        for (auto &ptr : links) {
+            auto &l = *ptr;
+            if (l.listener)
+                continue;
+            const auto ready = l.socket + ".ready";
+            while (::access(ready.c_str(), F_OK) != 0) {
+                fatal_if(expired(start, wallTimeoutMs),
+                         "%s: timed out waiting for %s", name(), l.socket);
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            }
+            fatal_if(SimbricksBaseIfConnect(&l.interface),
+                     "%s: connect failed: %s", name(), l.socket);
+        }
     }
     fatal_if(SimBricksBaseIfEstablish(handshakes.data(), handshakes.size()),
              "%s: fabric handshake failed", name());

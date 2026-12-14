@@ -23,6 +23,7 @@ PASS = "SIMBRICKS CXL PBR NODE PASS"
 
 
 parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("--parallel-start", action="store_true")
 parser.add_argument("--snapshot", type=Path, required=True)
 parser.add_argument("--node", required=True)
 parser.add_argument("--transactions", type=int, default=16)
@@ -62,7 +63,7 @@ common = dict(
     rx_dispatch=transport.get("rx_dispatch", "slot-order"),
     queue_depth=transport["queue_depth"],
     ring_entries=transport["ring_entries"],
-    sync=True,
+    sync=True, parallel_start=args.parallel_start,
     trace_path=str(output / "fabric.jsonl"),
     wall_timeout_ms=transport["wall_timeout_ms"],
 )

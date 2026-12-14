@@ -250,6 +250,8 @@ def main(argv=None):
     parser.add_argument("--native-media", choices=("simple", "ddr"), default="simple")
     parser.add_argument("--native-queue-size", type=int)
     parser.add_argument("--timeout", type=float, default=180.0)
+    parser.add_argument("--parallel-start", action="store_true",
+                        help="Start all model processes before waiting for listeners")
     parser.add_argument("--late-start-ms", type=int, default=0)
     parser.add_argument("--pause-wall-ms", type=int, default=0)
     parser.add_argument("--validate-only", action="store_true")
@@ -292,7 +294,9 @@ def main(argv=None):
                 connectors = [Path(link["socket"]) for link in snapshot["links"]
                               if (link["a"].split(".")[0] == name or link["b"].split(".")[0] == name)
                               and link["listen"].split(".")[0] != name]
-                _wait(lambda: all(path.exists() for path in connectors), processes, deadline, f"{name} peer listeners")
+                if not args.parallel_start:
+                    _wait(lambda: all(path.exists() for path in connectors), processes,
+                          deadline, f"{name} peer listeners")
                 if hosts and name == hosts[-1] and args.late_start_ms:
                     ready = time.monotonic() + args.late_start_ms / 1000.0
                     _wait(lambda: time.monotonic() >= ready, processes, deadline, "delayed host start")
@@ -306,6 +310,8 @@ def main(argv=None):
                            "--transactions", str(args.transactions), "--access-size", str(args.access_size),
                            "--stop-tick", str(args.stop_tick),
                            "--native-mode", args.native_mode, "--native-media", args.native_media]
+                if args.parallel_start:
+                    command.append("--parallel-start")
                 if args.native_queue_size is not None:
                     command += ["--native-queue-size", str(args.native_queue_size)]
                 if hosts and name == hosts[0] and args.pause_wall_ms:

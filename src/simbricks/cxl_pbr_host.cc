@@ -33,7 +33,7 @@ bool PbrHostAdapter::HostPort::recvTimingSnoopResp(PacketPtr p)
 PbrHostAdapter::PbrHostAdapter(const CXLPbrHostAdapterParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
       port(name() + ".port", *this), hostId(p.host_id), hostPid(p.host_pid),
       depth(p.queue_depth), pendingLimit(p.pending_limit ? p.pending_limit : p.queue_depth),
       sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency), syncMode(p.sync),

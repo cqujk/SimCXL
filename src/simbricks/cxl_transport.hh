@@ -68,7 +68,7 @@ class Fabric : public SimObject
     struct Staged { unsigned link; uint64_t order; Message message; };
     const Tick latency, interval;
     const unsigned depth, ringEntries;
-    const bool sync;
+    const bool sync, parallelStart;
     const unsigned wireVersion, creditPools;
     const std::string stopFile;
     const uint64_t wallTimeoutMs;
@@ -105,7 +105,8 @@ class Fabric : public SimObject
     Fabric(const SimObjectParams &, Tick link_latency, Tick sync_interval,
            unsigned queue_depth, unsigned ring_entries, bool sync,
            const std::string &trace_path, const std::string &stop_file,
-           Tick wall_timeout_ms, unsigned protocol_version = 1);
+           Tick wall_timeout_ms, unsigned protocol_version = 1,
+           bool parallel_start = false);
     unsigned addLink(const std::string &socket, const std::string &shm,
                      bool listen, uint32_t localRole, uint32_t peerRole);
     void configureFlits(const std::string &mode, Tick duration,

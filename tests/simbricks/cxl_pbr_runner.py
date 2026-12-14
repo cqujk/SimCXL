@@ -235,6 +235,8 @@ def case_arguments(args, topology, output, *, mode="asic", media="simple", depth
                  "--output", str(output), "--native-mode", mode, "--native-media", media,
                  "--queue-depth", str(depth), "--transactions", str(args.transactions),
                  "--stop-tick", str(args.stop_tick), "--timeout", str(args.timeout)]
+    if args.parallel_start:
+        arguments.append("--parallel-start")
     if native_queue is not None:
         arguments += ["--native-queue-size", str(native_queue)]
     if late_start:
@@ -504,6 +506,8 @@ def main(argv=None):
     parser.add_argument("--gem5", type=Path, default=REPO / "build/X86/gem5.opt")
     parser.add_argument("--output", type=Path, default=REPO / "output/validation/cxl-pbr-matrix")
     parser.add_argument("--topology", type=Path, default=TOPOLOGY)
+    parser.add_argument("--parallel-start", action="store_true",
+                        help="Start all model processes before waiting for listeners")
     parser.add_argument("--quick", action="store_true",
                         help="Use four transactions and omit FPGA calibration")
     parser.add_argument("--cases", help="Comma-separated subset; wall-clock cases also run their baseline")

@@ -64,10 +64,11 @@ StaticPbrSwitch::Output::Output(StaticPbrSwitch &owner, unsigned index,
 StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
       routeLatency(p.route_latency),
       sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency),
-      xbarMode(p.xbar_mode), xbarCycle(p.xbar_cycle),
+      xbarMode(p.xbar_mode), xbarExecution(p.xbar_execution),
+      xbarCycle(p.xbar_cycle),
       xbarEvent([this] { processCrossbar(); }, name() + ".xbar", false, -10)
 {
     const size_t count = p.sockets.size();
@@ -84,8 +85,13 @@ StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
         fatal_if((xbarMode != "fifo" && xbarMode != "voq") || !xbarCycle ||
                  !p.xbar_depth || !p.xbar_bytes || p.xbar_bytes > 256,
                  "%s: invalid crossbar configuration", name());
+        using Engine = pbr::Crossbar::Execution;
+        fatal_if(xbarExecution != "cycle" && xbarExecution != "event" &&
+                 xbarExecution != "sparse", "%s: invalid xbar engine", name());
+        const auto engine = xbarExecution == "sparse" ? Engine::Sparse :
+            xbarExecution == "event" ? Engine::Event : Engine::CycleStep;
         xbar = std::make_unique<pbr::Crossbar>(count, xbarMode == "voq",
-                                                p.xbar_bytes, p.xbar_depth);
+                                               p.xbar_bytes, p.xbar_depth, engine);
     }
     std::set<uint16_t> localPids;
     for (unsigned i = 0; i < count; ++i) {
@@ -553,6 +559,7 @@ StaticPbrSwitch::result() const
     if (xbar) {
         const auto &s = xbar->stats;
         out << "\"crossbar\":{\"mode\":\"" << xbarMode << "\""
+            << ",\"execution\":\"" << xbarExecution << "\""
             << ",\"cycle_ticks\":" << xbarCycle
             << ",\"events\":" << s.events << ",\"grants\":" << s.grants
             << ",\"beats\":" << s.beats << ",\"completions\":" << s.completions

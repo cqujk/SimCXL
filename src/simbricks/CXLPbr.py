@@ -41,6 +41,7 @@ class CXLPbrHostAdapter(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")
 
 
@@ -59,6 +60,7 @@ class CXLStaticPbrSwitch(SimObject):
     routes = VectorParam.String([], "ingress_index,dpid,egress_index")
     route_latency = Param.Latency("10ns", "Address decode and forwarding latency")
     xbar_mode = Param.String("off", "off (old output model), fifo or voq per class")
+    xbar_execution = Param.String("cycle", "Crossbar engine: cycle, event or sparse")
     xbar_cycle = Param.Latency("1ns", "Internal crossbar beat duration")
     xbar_bytes = Param.Unsigned(16, "Internal bytes transferred per beat")
     xbar_depth = Param.Unsigned(4, "Reserved + queued messages per output/class")
@@ -75,6 +77,7 @@ class CXLStaticPbrSwitch(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")
 
 
@@ -110,4 +113,5 @@ class CXLPooledMemoryDevice(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")

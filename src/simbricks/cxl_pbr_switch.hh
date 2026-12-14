@@ -77,7 +77,7 @@ class StaticPbrSwitch : public Fabric
 
     const Tick routeLatency;
     const Tick sendLatency;
-    const std::string xbarMode;
+    const std::string xbarMode, xbarExecution;
     const Tick xbarCycle;
     std::unique_ptr<pbr::Crossbar> xbar;
     EventFunctionWrapper xbarEvent;

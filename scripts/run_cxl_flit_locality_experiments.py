@@ -57,7 +57,8 @@ def run_case(args, case):
                 connectors = [Path(l['socket']) for l in snapshot['links']
                     if name in (l['a'].split('.')[0], l['b'].split('.')[0])
                     and l['listen'].split('.')[0] != name]
-                pool._wait(lambda: all(p.exists() for p in connectors), procs, deadline, name)
+                if not getattr(args, 'parallel_start', False):
+                    pool._wait(lambda: all(p.exists() for p in connectors), procs, deadline, name)
                 folder = out/name
                 folder.mkdir()
                 cmd = [str(args.gem5), '--outdir', str(folder),
@@ -71,6 +72,8 @@ def run_case(args, case):
                     '--interval-ps', str(case['gap_ps']),
                     '--destination-order', case['order'],
                     '--host-offset-ps', str(case['offset_ps'])]
+                if getattr(args, 'parallel_start', False):
+                    cmd.append('--parallel-start')
                 commands[name] = cmd
                 logs[name] = (folder/'process.log').open('w')
                 procs[name] = subprocess.Popen(cmd, cwd=REPO, stdout=logs[name],
@@ -136,6 +139,7 @@ def main():
     p.add_argument('--gem5', type=Path, default=REPO/'build/X86/gem5.opt')
     p.add_argument('--topology', type=Path, default=REPO/'configs/simbricks/topologies/pbr_pool.json')
     p.add_argument('--output', type=Path, default=REPO/'output/experiments/cxl-flit-locality-20261210')
+    p.add_argument('--parallel-start', action='store_true')
     p.add_argument('--timeout', type=float, default=120)
     p.add_argument('--transactions', type=int, default=24)
     p.add_argument('--depth', type=int, default=32)
