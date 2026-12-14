@@ -1,3 +1,5 @@
+#include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <inttypes.h>
 #include <stdint.h>
@@ -86,6 +88,69 @@ readFile(const char *path)
     std::stringstream buffer;
     buffer << in.rdbuf();
     return buffer.str();
+}
+
+bool
+pciIdMatches(const std::string &path, unsigned long expected)
+{
+    const std::string text = readFile(path.c_str());
+    char *end = nullptr;
+    errno = 0;
+    const unsigned long value = std::strtoul(text.c_str(), &end, 0);
+    return end != text.c_str() && errno == 0 && value == expected;
+}
+
+std::string
+discoverPciResource(const std::string &requested)
+{
+    const std::string root = "/sys/bus/pci/devices/";
+    DIR *directory = opendir(root.c_str());
+    if (!directory) {
+        perror("open PCI sysfs directory");
+        return "";
+    }
+    std::vector<std::string> matches;
+    while (const auto *entry = readdir(directory)) {
+        const std::string name = entry->d_name;
+        if (name[0] == '.' || (!requested.empty() && name != requested)) {
+            continue;
+        }
+        const std::string path = root + name;
+        if (pciIdMatches(path + "/vendor", 0x8086) &&
+            pciIdMatches(path + "/device", 0x7890)) {
+            matches.push_back(path);
+        }
+    }
+    closedir(directory);
+    if (matches.empty()) {
+        fprintf(stderr, "PCI 8086:7890 not found; check THLink Type1 RAO configuration\n");
+        return "";
+    }
+    if (matches.size() != 1) {
+        fprintf(stderr, "multiple PCI 8086:7890 devices found; select one with --pci BDF\n");
+        return "";
+    }
+
+    // The legacy test uses only BAR0 MMIO and performs no driver ioctls.
+    // Mapping resource0 at offset zero therefore exposes the same registers.
+    std::ifstream resources(matches.front() + "/resource");
+    uint64_t start = 0, end = 0, flags = 0;
+    if (!(resources >> std::hex >> start >> end >> flags) || start == 0 ||
+        end < start || end - start < static_cast<uint64_t>(kMapSize - 1) ||
+        (flags & 0x200) == 0) {
+        fprintf(stderr, "PCI BAR0 is unassigned or too small for the RAO control mapping\n");
+        return "";
+    }
+    return matches.front() + "/resource0";
+}
+
+void
+usage(const char *program)
+{
+    printf("usage: %s [--pci DOMAIN:BUS:DEVICE.FUNCTION] [TRACE.csv [META.json]]\n"
+           "Maps PCI 8086:7890 BAR0; run as guest root.\n"
+           "THLINK_PCI_BDF can select the PCI function when --pci is omitted.\n",
+           program);
 }
 
 bool
@@ -250,9 +315,34 @@ loadTrace(const char *trace_path)
 int
 main(int argc, char *argv[])
 {
-    const char *trace_path = argc > 1 ? argv[1] : "/home/test_code/GATHER_ADD_100.csv";
+    const char *environment_pci = getenv("THLINK_PCI_BDF");
+    std::string requested_pci = environment_pci ? environment_pci : "";
+    std::vector<const char *> positional;
+    for (int i = 1; i < argc; ++i) {
+        const std::string argument = argv[i];
+        if (argument == "--help" || argument == "-h") {
+            usage(argv[0]);
+            return 0;
+        }
+        if (argument == "--pci" && i + 1 < argc) {
+            requested_pci = argv[++i];
+        } else if (argument.compare(0, 2, "--") == 0) {
+            fprintf(stderr, "unknown option or missing argument: %s\n", argv[i]);
+            usage(argv[0]);
+            return 2;
+        } else {
+            positional.push_back(argv[i]);
+        }
+    }
+    if (positional.size() > 2) {
+        usage(argv[0]);
+        return 2;
+    }
+    const char *trace_path = positional.empty() ?
+        "/home/test_code/GATHER_ADD_100.csv" : positional[0];
     const std::string inferred_meta_path = defaultMetaPath(trace_path);
-    const char *meta_path = argc > 2 ? argv[2] : inferred_meta_path.c_str();
+    const char *meta_path = positional.size() > 1 ?
+        positional[1] : inferred_meta_path.c_str();
 
     auto trace = loadTrace(trace_path);
     if (trace.empty()) {
@@ -307,9 +397,14 @@ main(int argc, char *argv[])
         (void)touch;
     }
 
-    int fd = open("/dev/THLink_mem0", O_RDWR);
+    const std::string resource = discoverPciResource(requested_pci);
+    if (resource.empty()) {
+        munmap(buffer, replay_size);
+        return 1;
+    }
+    int fd = open(resource.c_str(), O_RDWR | O_SYNC | O_CLOEXEC);
     if (fd < 0) {
-        perror("open /dev/THLink_mem0");
+        perror(("open " + resource + " (run as guest root)").c_str());
         munmap(buffer, replay_size);
         return 1;
     }
