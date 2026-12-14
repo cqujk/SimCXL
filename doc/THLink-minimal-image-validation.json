@@ -1,0 +1,76 @@
+{
+  "passed": true,
+  "environment": "local Linux full-system, KVM boot then TIMING CPU",
+  "independent_userspace": true,
+  "original_disk_modified": false,
+  "kernel_sha256": "4829b32d218af2434e2458c97565ad41f5669c8043d498c63cd9adce45c62b00",
+  "guest_sha256": "4f2ddab5bb5552cc7189386106397e14bdc41649eb9fbf185f332a191a5a4ee8",
+  "image_bytes": 67108864,
+  "image_sha256": "bc978c95e587507b0a88d4da61682deae2db8ffa51b64aee089f0fe5394e557b",
+  "gzip_bytes": 4850606,
+  "gzip_sha256": "5a0e7842299f048eca4fdd103b98917af4fdb29657d9af94bf485ffe5f798845",
+  "host_memory": "3GiB",
+  "device_memory": "2GiB",
+  "clock": "2.4GHz",
+  "cores": 1,
+  "elapsed_seconds": 30.44,
+  "kernel_arguments": [
+    "init=/init",
+    "rootfstype=ext4"
+  ],
+  "cases_passed": [
+    "load-store",
+    "atomics",
+    "dma-read",
+    "dma-write",
+    "coherence-host",
+    "coherence-device"
+  ],
+  "atomic_variants_passed": [
+    "ADD32",
+    "AND32",
+    "OR32",
+    "XOR32",
+    "CSWAP32",
+    "ADD64",
+    "AND64",
+    "OR64",
+    "XOR64",
+    "CSWAP64"
+  ],
+  "dma": {
+    "host_to_device": {
+      "words": 101,
+      "bytes": 404,
+      "first": 0,
+      "last": 100
+    },
+    "device_to_host": {
+      "words": 101,
+      "bytes": 404,
+      "first": 100,
+      "last": 200
+    }
+  },
+  "coherence": {
+    "host": {
+      "cpu_updates": 100,
+      "device_updates": 100,
+      "step": 1,
+      "final": 200,
+      "overlap_before": 23,
+      "overlap_after": 79
+    },
+    "device": {
+      "cpu_updates": 100,
+      "device_updates": 100,
+      "step": 2,
+      "final": 400,
+      "overlap_before": 7,
+      "overlap_after": 63
+    }
+  },
+  "runtime_report": "output/validation/THLink-acceptance-minimal-local/result.json",
+  "console": "output/validation/THLink-acceptance-minimal-local/board.pc.com_1.device",
+  "scope": "Evidence for the local run only; server acceptance needs its own run report"
+}

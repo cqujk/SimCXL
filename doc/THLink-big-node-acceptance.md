@@ -68,3 +68,26 @@ python3 scripts/run_THLink_acceptance.py \
 ## 2026-12-14 本地实测
 
 提供的 Linux 内核和原始 24 GiB 镜像已完成六项验收，全部通过；主机与设备一致性终值分别为 200、400，并记录到 CPU 更新期间设备完成计数继续推进。详见[验证记录](THLink-acceptance-validation.json)与[逐项结果](validation/THLink-big-node-local.log)。原镜像保持只读，测试通过 readfile 注入。
+
+## 独立的小型 Linux 验收载体
+
+服务器传输完整 Ubuntu 磁盘较慢时，可以额外创建一份 64 MiB 的 ext4 验收磁盘。它保留同一个提供的 Linux 内核和同一套 guest 测试；内核中的设备驱动、NUMA 节点、页表、PCI、DMA 和一致性通路仍实际执行。小磁盘替换的是用户空间启动环境，不改变六项测试条件。完整 Ubuntu 镜像的本地验证仍需单独保留。
+
+构建只使用主机的 `cc`、静态 C 运行库、`mke2fs`、`debugfs`、`ldd`、`bash`、`numactl` 和所需命令，不需要 root、不安装系统包，也不读取或修改原磁盘。主机用户空间工具及其 ELF 依赖会复制到新磁盘；`manifest.json` 记录每个文件及内核的 SHA-256。PID 1 挂载 proc、sysfs、devtmpfs 和临时目录，再通过即时 MMIO `readfile` 读取原运行器的注入脚本并执行。
+
+```bash
+python3 scripts/build_THLink_acceptance_image.py \
+  --kernel /path/to/vmlinux \
+  --outdir output/validation/THLink-minimal-image
+
+python3 scripts/run_THLink_acceptance.py \
+  --kernel /path/to/vmlinux \
+  --disk-image output/validation/THLink-minimal-image/THLink-acceptance.img \
+  --kernel-arg init=/init --kernel-arg rootfstype=ext4
+```
+
+`--outdir` 必须是新目录。镜像包含 MBR，分区 1 从 1 MiB 开始，符合板子的 `/dev/sda1` 启动路径。生成器同时输出 `.img.gz`，传输后解压为 `.img` 再运行，并核对 manifest 中的 SHA-256。构建产物位于忽略的 `output/` 目录中，不提交二进制资源。
+
+无 `/dev/kvm` 权限的服务器可在相同命令后增加 `--boot-cpu ATOMIC`。小镜像省去完整系统的服务启动，但仍须完成真实 Linux 引导；原子启动 CPU 的运行速度比 KVM 慢，可以增大 `--boot-timeout`。测试阶段仍切换至 TIMING CPU。所有设备内存放置和六项结果检查保持启用。
+
+本机已在默认 3 GiB 主机内存、2 GiB 设备内存、2.4 GHz、单核配置下，用同一内核和 guest 程序完成这份小磁盘的六项实际验证。详细结果见 [小磁盘本地验证记录](THLink-minimal-image-validation.json)。这份记录描述本机 KVM→TIMING 的运行，服务器运行须另保留其实际结果。
