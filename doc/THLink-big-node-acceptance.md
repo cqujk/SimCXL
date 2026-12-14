@@ -15,6 +15,28 @@
 
 设备执行原子操作时通过其一致性缓存端口发送 AMO；DMA 通过其 DMA 端口发起读事务，再发起写事务。CPU 初始化和逐项检查数组，搬运由设备执行。两个一致性用例由 CPU 与设备同时更新同一变量，并检查设备完成次数。
 
+## 服务器一键运行
+
+服务器入口是仓库根目录的 [run_THLink_tests.sh](../run_THLink_tests.sh)。在服务器的任意目录执行：
+
+```bash
+/home/jk/SimTHLink/run_THLink_tests.sh
+```
+
+脚本默认使用 `/home/jk/THLink-inputs/vmlinux` 和 `/home/jk/THLink-inputs/THLink-acceptance.img`；存在 `manifest.json` 时先校验内核和磁盘的 SHA-256。随后增量构建 `build/THLink/gem5.opt`，强制静态编译当前源码中的 guest 程序，将 strip 后的快照保存在本次输出目录并注入运行。它不使用输入目录中保留的旧 guest 程序。
+
+默认执行全部六项，采用已验证的 ATOMIC→TIMING、单核 2.4 GHz、1 GiB 主机内存和 1 GiB 设备内存。无需 KVM 权限或手动拼接参数。Linux 启动和程序装载约需 20 分钟，启动超时默认 2400 秒，测试超时默认 1200 秒。命令在前台运行，完成后输出 PASS 或失败原因；只有六项及十种原子操作完整通过且报告中的二进制校验值一致才返回 0。同一 checkout 已有一键测试运行时，新调用会直接报错。
+
+每次运行创建 `output/validation/THLink-server-时间-随机值/`，保留 `build.log`、`guest-build.log`、`runner.log`、`metadata.json` 和本次 guest 快照。测试结果位于其 `simulation/result.json`，逐项串口日志位于 `simulation/board.pc.com_1.device`。失败也保留日志，已有运行目录不会被覆盖。
+
+只检查环境与输入文件，不编译或模拟：
+
+```bash
+/home/jk/SimTHLink/run_THLink_tests.sh --check
+```
+
+`--help` 列出可选环境变量。搬迁资源时可设置 `THLINK_INPUT_DIR`；`THLINK_JOBS` 调整编译并行数（默认 4），`THLINK_BOOT_TIMEOUT`、`THLINK_TEST_TIMEOUT` 调整超时。脚本不自动拉取 Git 或安装依赖；现有服务器已备好所需工具与镜像。
+
 ## 编译
 
 在仓库根目录执行：
