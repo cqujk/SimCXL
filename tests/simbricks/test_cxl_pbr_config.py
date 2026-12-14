@@ -57,6 +57,22 @@ class StaticPbrConfigTest(unittest.TestCase):
         self.assertEqual(compiled["nodes"]["mem2"]["backend"]["capacity_bytes"], 536870912)
         self.assertEqual(device["ld_decoders"], ["0,4563402752,268435456,0,0", "1,4563402752,268435456,0,268435456"])
 
+    def test_crossbar_is_per_switch_and_opt_in(self):
+        self.node("switch1")["crossbar"] = {"mode": "voq", "cycle_ps": 750, "depth": 1}
+        normal = config.normalize_topology(self.source)
+        self.assertEqual(config.normalize_topology(normal), normal)
+        nodes = config.compile_topology(normal, "/tmp/pbr-test")["nodes"]
+        self.assertNotIn("xbar_mode", nodes["switch2"]["params"])
+        params = nodes["switch1"]["params"]
+        self.assertEqual((params["xbar_mode"], params["xbar_cycle"],
+                          params["xbar_bytes"], params["xbar_depth"]),
+                         ("voq", "750ps", 16, 1))
+        for key, value in (("mode", "bogus"), ("cycle_ps", 0), ("beat_bytes", 257),
+                           ("depth", -1), ("depth", True), ("extra", 1)):
+            with self.subTest(key=key, value=value):
+                self.node("switch1")["crossbar"] = {"mode": "fifo", key: value}
+                self.invalid("crossbar")
+
     def test_reading_normalized_snapshot_is_idempotent(self):
         normal = config.load_topology(EXAMPLE)
         self.assertEqual(config.normalize_topology(normal), normal)

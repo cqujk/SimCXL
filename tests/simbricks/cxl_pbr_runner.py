@@ -617,10 +617,27 @@ def main(argv=None):
                     entry["matches_asic_simple_virtual_semantics"] = True
                 elif name == "depth-one":
                     for node, result in summary["results"].items():
-                        if result["kind"] == "host" and (
-                            result["tester"]["max_outstanding"] != 1 or result["tester"]["retries"] < 1
-                        ):
-                            raise RuntimeError(f"{node}: depth-one host backpressure was not exercised")
+                        if result["kind"] != "host":
+                            continue
+                        tester, model = result["tester"], result["model"]
+                        # The host reserves an extra writeback slot. Count only
+                        # accepted transactions, not rejected requests/responses.
+                        peaks = {}
+                        for phase in ("write", "read"):
+                            current = peak = 0
+                            for event in tester["events"]:
+                                if event["phase"] == phase:
+                                    current += {"tx": 1, "rx": -1}.get(event["kind"], 0)
+                                    if current < 0:
+                                        raise RuntimeError(f"{node}: unmatched {phase} response")
+                                    peak = max(peak, current)
+                            if current:
+                                raise RuntimeError(f"{node}: incomplete {phase} transactions")
+                            peaks[phase] = peak
+                        if (model["pending_limit"] != 1 or model["write_pending_limit"] != 2
+                                or peaks != {"write": 2, "read": 1}
+                                or tester["max_outstanding"] != 2 or tester["retries"] < 1):
+                            raise RuntimeError(f"{node}: unexpected depth-one pressure: {peaks}")
                 elif name == "native-pressure":
                     rejects = sum(result["model"].get("backend_request_rejects", 0)
                                   for result in summary["results"].values() if result["kind"] == "device")

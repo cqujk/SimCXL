@@ -187,7 +187,22 @@ def normalize_topology(source):
             _nonoverlap([(w["base"], w["size"]) for w in node["windows"]], name)
             node["windows"].sort(key=lambda w: w["base"])
         elif kind == "switch":
-            _keys(raw, ("id", "kind", "ports", "decoders", "bindings", "ld_mappings", "routes"), name)
+            _keys(raw, ("id", "kind", "ports", "decoders", "bindings", "ld_mappings", "routes", "crossbar"), name)
+            if "crossbar" in raw:
+                spec = raw["crossbar"]
+                _keys(spec, ("mode", "cycle_ps", "beat_bytes", "depth"), name + ".crossbar")
+                mode = _required(spec, "mode", name + ".crossbar")
+                if mode not in ("fifo", "voq"):
+                    raise ValueError(f"{name}: crossbar mode must be fifo or voq")
+                xbar = {"mode": mode}
+                for key, default, maximum in (("cycle_ps", 1000, 2**32-1),
+                                               ("beat_bytes", 16, 256),
+                                               ("depth", 4, 2**32-1)):
+                    value = quantity(spec.get(key, default), name + ".crossbar." + key)
+                    if not 1 <= value <= maximum:
+                        raise ValueError(f"{name}: invalid crossbar {key}")
+                    xbar[key] = value
+                node["crossbar"] = xbar
             node["ports"], port_names = [], set()
             for port in _array(_required(raw, "ports", name), name + ".ports"):
                 _keys(port, ("name", "kind", "pid"), name + ".port")
@@ -578,6 +593,10 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
                           bindings=[f'{b["host_pid"]},{b["local_fabric_pid"]}' for b in node["bindings"]],
                           ld_mappings=[f'{index[m["port"]]},{m["host_pid"]},{m["ld_id"]}' for m in node["ld_mappings"]],
                           routes=[f'{index[r["ingress"]]},{r["dpid"]},{index[r["egress"]]}' for r in node["routes"]])
+            if "crossbar" in node:
+                xbar = node["crossbar"]
+                params.update(xbar_mode=xbar["mode"], xbar_cycle=f'{xbar["cycle_ps"]}ps',
+                              xbar_bytes=xbar["beat_bytes"], xbar_depth=xbar["depth"])
             extra = {"ports": node["ports"]}
         else:
             endpoint = name + ".link"

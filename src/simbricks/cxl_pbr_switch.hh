@@ -12,7 +12,7 @@
 
 #include "params/CXLStaticPbrSwitch.hh"
 #include "sim/eventq.hh"
-#include "simbricks/cxl_pbr_wire.hh"
+#include "simbricks/cxl_crossbar.hh"
 #include "simbricks/cxl_transport.hh"
 
 namespace gem5::simbricks::cxl
@@ -77,6 +77,10 @@ class StaticPbrSwitch : public Fabric
 
     const Tick routeLatency;
     const Tick sendLatency;
+    const std::string xbarMode;
+    const Tick xbarCycle;
+    std::unique_ptr<pbr::Crossbar> xbar;
+    EventFunctionWrapper xbarEvent;
     std::vector<PortInfo> ports;
     std::vector<Decoder> decoders;
     std::set<std::pair<uint16_t, uint16_t>> bindings;
@@ -103,6 +107,9 @@ class StaticPbrSwitch : public Fabric
                  pbr::Transaction);
     void queue(unsigned output, unsigned ingress, unsigned inputChannel,
                const pbr::Transaction &);
+    void enqueueOutput(unsigned output, unsigned channel, const Candidate &);
+    void wakeCrossbar(Tick when);
+    void processCrossbar();
     void processOutput(unsigned output);
     void wakeOutput(unsigned output);
     void onMessage(unsigned link, const Message &) override;

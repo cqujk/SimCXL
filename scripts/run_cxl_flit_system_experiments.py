@@ -42,6 +42,8 @@ SOURCE_FILES = (
     'src/simbricks/cxl_pbr_host.cc',
     'src/simbricks/cxl_pbr_device.cc',
     'src/simbricks/cxl_pbr_switch.cc',
+    'src/simbricks/cxl_pbr_switch.hh',
+    'src/simbricks/cxl_crossbar.hh',
 )
 
 

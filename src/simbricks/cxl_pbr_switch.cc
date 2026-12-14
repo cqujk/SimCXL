@@ -65,7 +65,10 @@ StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
              p.wall_timeout_ms, pbr::WireVersion),
-      routeLatency(p.route_latency), sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency)
+      routeLatency(p.route_latency),
+      sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency),
+      xbarMode(p.xbar_mode), xbarCycle(p.xbar_cycle),
+      xbarEvent([this] { processCrossbar(); }, name() + ".xbar", false, -10)
 {
     const size_t count = p.sockets.size();
     fatal_if(!count || p.listen.size() != count ||
@@ -77,6 +80,13 @@ StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     fatal_if(count > std::numeric_limits<unsigned>::max() / CreditClasses,
              "%s: too many ports", name());
 
+    if (xbarMode != "off") {
+        fatal_if((xbarMode != "fifo" && xbarMode != "voq") || !xbarCycle ||
+                 !p.xbar_depth || !p.xbar_bytes || p.xbar_bytes > 256,
+                 "%s: invalid crossbar configuration", name());
+        xbar = std::make_unique<pbr::Crossbar>(count, xbarMode == "voq",
+                                                p.xbar_bytes, p.xbar_depth);
+    }
     std::set<uint16_t> localPids;
     for (unsigned i = 0; i < count; ++i) {
         const auto &kind = p.port_kinds[i];
@@ -273,15 +283,56 @@ void
 StaticPbrSwitch::queue(unsigned output, unsigned ingress,
                         unsigned inputChannel, const pbr::Transaction &message)
 {
-    auto &port = *outputs.at(output);
-    const unsigned outputChannel = pbr::creditChannel(message);
-    panic_if(outputChannel >= CreditClasses || inputChannel >= CreditClasses,
+    const unsigned channel = pbr::creditChannel(message);
+    panic_if(channel >= CreditClasses || inputChannel >= CreditClasses,
              "%s: unsupported PBR credit class", name());
-    // The request-to-error-response case deliberately retains the original
-    // receive-credit class even though its outgoing class is different.
-    port.inputs.at(ingress * CreditClasses + outputChannel).push_back(
-        {pbr::encode(message), ingress, inputChannel,
-         curTick() + routeLatency, pbr::isRequest(message)});
+    if (xbar) {
+        const Tick ready = curTick() + routeLatency;
+        const Tick cycle = ready / xbarCycle + (ready % xbarCycle != 0);
+        xbar->enqueue(ingress, output, inputChannel, message, cycle);
+        wakeCrossbar(cycle * xbarCycle);
+        return;
+    }
+    enqueueOutput(output, channel, {pbr::encode(message), ingress, inputChannel,
+                                   curTick() + routeLatency, pbr::isRequest(message)});
+}
+
+void
+StaticPbrSwitch::wakeCrossbar(Tick when)
+{
+    if (!xbarEvent.scheduled())
+        schedule(xbarEvent, when);
+    else if (when < xbarEvent.when())
+        reschedule(xbarEvent, when);
+}
+
+void
+StaticPbrSwitch::processCrossbar()
+{
+    using Transfer = pbr::Crossbar::Transfer;
+    const auto next = xbar->step(curTick() / xbarCycle,
+        [this](const Transfer &t) {
+            trace("xbar_start", t.output, t.message, t.input);
+        },
+        [this](const Transfer &t) {
+            trace("xbar_finish", t.output, t.message, t.input);
+            // A failed request may have become a response. Return its original
+            // input credit, but occupy the translated class at the output.
+            releaseRx(t.input, t.rxClass);
+            enqueueOutput(t.output, t.txClass,
+                {t.message, t.input, t.rxClass, curTick(),
+                 pbr::isRequest(pbr::decode(t.message))});
+        });
+    if (next != pbr::Crossbar::Never)
+        wakeCrossbar(next * xbarCycle);
+}
+
+void
+StaticPbrSwitch::enqueueOutput(unsigned output, unsigned channel,
+                               const Candidate &candidate)
+{
+    auto &port = *outputs.at(output);
+    port.inputs.at(candidate.ingress * CreditClasses + channel).push_back(candidate);
     uint64_t queued = port.busy ? 1 : 0;
     for (const auto &input : port.inputs)
         queued += input.size();
@@ -416,7 +467,8 @@ StaticPbrSwitch::processOutput(unsigned output)
         sendReserved(output, candidate.message);
         trace(candidate.request ? "switch_request_send" : "switch_response_send",
               output, candidate.message, candidate.ingress);
-        releaseRx(candidate.ingress, candidate.inputChannel);
+        if (!xbar)
+            releaseRx(candidate.ingress, candidate.inputChannel);
         ++ports[output].sent;
         candidate.request ? ++ports[output].requestFlits :
                             ++ports[output].responseFlits;
@@ -453,6 +505,13 @@ StaticPbrSwitch::processOutput(unsigned output)
     }
     port.active = port.inputs[winner].front();
     port.inputs[winner].pop_front();
+    if (xbar) {
+        // Egress admission follows the clock edge; freed slots can be
+        // reallocated on the next edge, not a second grant this cycle.
+        xbar->release(output, winner % CreditClasses);
+        if (xbar->pending())
+            wakeCrossbar((curTick() / xbarCycle + 1) * xbarCycle);
+    }
     port.nextQueue = (winner + 1) % count;
     port.busy = true;
     ++arbitrations;
@@ -470,7 +529,7 @@ StaticPbrSwitch::onCredit(unsigned link)
 bool
 StaticPbrSwitch::modelIdle() const
 {
-    if (inflight)
+    if (inflight || xbarEvent.scheduled() || (xbar && !xbar->idle()))
         return false;
     for (const auto &output : outputs) {
         if (output->busy || output->event.scheduled())
@@ -490,7 +549,21 @@ StaticPbrSwitch::result() const
         for (const auto &input : output->inputs)
             queued += input.size();
     std::ostringstream out;
-    out << "{\"model\":\"static-pbr\",\"requests\":" << requests
+    out << "{";
+    if (xbar) {
+        const auto &s = xbar->stats;
+        out << "\"crossbar\":{\"mode\":\"" << xbarMode << "\""
+            << ",\"cycle_ticks\":" << xbarCycle
+            << ",\"events\":" << s.events << ",\"grants\":" << s.grants
+            << ",\"beats\":" << s.beats << ",\"completions\":" << s.completions
+            << ",\"wait_cycles\":" << s.waitCycles
+            << ",\"peak_parallel\":" << s.peakParallel
+            << ",\"peak_buffered_per_class\":" << s.peakBuffered
+            << ",\"input_conflicts\":" << s.inputConflicts
+            << ",\"output_conflicts\":" << s.outputConflicts
+            << ",\"buffer_blocks\":" << s.bufferBlocks << "},";
+    }
+    out << "\"model\":\"static-pbr\",\"requests\":" << requests
         << ",\"responses\":" << responses << ",\"reads\":" << reads
         << ",\"writes\":" << writes << ",\"inflight\":" << inflight
         << ",\"queued\":" << queued << ",\"arbitrations\":" << arbitrations
