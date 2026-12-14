@@ -265,7 +265,7 @@ THLinkType2Accel::acceptanceAtomicResponse(PacketPtr pkt)
     if (acceptanceCompleted == acceptanceCommand.count)
         acceptanceFinish();
     else
-        schedule(acceptanceIssueEvent, nextCycle());
+        schedule(acceptanceIssueEvent, clockEdge(acceptanceAtomicGap));
 }
 
 void
@@ -334,6 +334,8 @@ THLinkType2Accel::THLinkRequestPort::THLinkRequestPort(const std::string& _name,
 
 THLinkType2Accel::THLinkType2Accel(const Params &p)
     : PciDevice(p),
+    acceptanceAtomicGap(p.acceptance_atomic_gap < Cycles(1) ?
+                        Cycles(1) : p.acceptance_atomic_gap),
     acceptanceMemoryRange(p.THLink_mem_range),
     acceptanceRequestorId(sys->getRequestorId(this, "acceptance_atomic")),
     acceptanceDmaPort(*this, p.sid, p.ssid),

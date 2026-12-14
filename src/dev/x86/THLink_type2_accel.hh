@@ -55,6 +55,7 @@ class THLinkType2Accel : public PciDevice
         uint32_t acceptanceError = THLINK_ERROR_NONE;
         uint32_t acceptanceCompleted = 0;
         uint64_t acceptanceResult = 0;
+        const Cycles acceptanceAtomicGap;
         const AddrRange acceptanceMemoryRange;
         const RequestorID acceptanceRequestorId;
         AcceptanceDmaPort acceptanceDmaPort;

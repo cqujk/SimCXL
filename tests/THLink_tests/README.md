@@ -67,6 +67,14 @@ updates serialize fails even if its final value is correct. Device waits are
 bounded by both a poll limit and `--timeout-ms` (default 10000; range 1..600000).
 Run these cases on timing CPUs with the coherent device memory path configured.
 
+The acceptance configuration sets `acceptance_atomic_gap=10000` device cycles
+between repeated device atomics (about 4.17 microseconds at 2.4 GHz). The model
+default is one cycle. The guest prepares the command before its CPU loop, warms
+the first 50 CPU updates, then launches the single 100-operation device command
+inside the same loop. These scheduling choices keep CPU work observable during
+device progress across compiler versions; all update counts and checks above
+remain required.
+
 Options also include `--pci DOMAIN:BUS:DEV.FUNC` when more than one matching
 device is present and `--help`. `--case all` is the default. All six successful
 cases emit `THLINK_CASE_PASS case=...`; the ten atomic variants additionally

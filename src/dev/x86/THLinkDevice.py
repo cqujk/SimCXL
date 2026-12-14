@@ -124,6 +124,9 @@ class THLinkType2Accel(PciDevice):
     dcache_port = RequestPort("Data Port")
     icache_port = RequestPort("Intr Port")
     cacheline_size = Param.Int(64, "Device cache line size ")
+    acceptance_atomic_gap = Param.Cycles(
+        1, "Minimum device cycles between completed acceptance atomics"
+    )
     THLink_rsp_port = ResponsePort(
         "This port sends responses to and receives requests from the Host"
     )

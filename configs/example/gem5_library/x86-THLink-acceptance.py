@@ -109,6 +109,10 @@ board = X86BoardTHLinkType2(
     ),
     lsu_mode=2, lsu_num=1, load_store=1,
 )
+# Leave CPU execution time between repeated device atomics.  At 2.4 GHz the
+# 10,000-cycle gap is about 4.17 us, making the concurrency check independent
+# of guest compiler instruction selection while retaining all 100 operations.
+board.pc.south_bridge.THLink_device.acceptance_atomic_gap = 10000
 payload = args.guest_binary.read_bytes()
 digest = hashlib.sha256(payload).hexdigest()
 encoded = base64.encodebytes(payload).decode("ascii")

@@ -291,10 +291,10 @@ class Device {
         return {read64(THLINK_DEV_BASE_LO), read64(THLINK_DEV_SIZE_LO)};
     }
 
-    void start(uint32_t operation, unsigned width, uint64_t address,
-               uint32_t count = 1, uint64_t operand = 0,
-               uint64_t compare = 0, uint64_t destination = 0,
-               uint32_t length = 0) const
+    void prepare(uint32_t operation, unsigned width, uint64_t address,
+                 uint32_t count = 1, uint64_t operand = 0,
+                 uint64_t compare = 0, uint64_t destination = 0,
+                 uint32_t length = 0) const
     {
         if (status() == THLINK_STATUS_BUSY)
             fail("attempted to submit a command while THLink engine is busy");
@@ -307,6 +307,15 @@ class Device {
         write64(THLINK_COMPARE_LO, compare);
         reg(THLINK_LENGTH) = length;
         std::atomic_thread_fence(std::memory_order_seq_cst);
+    }
+
+    void start(uint32_t operation, unsigned width, uint64_t address,
+               uint32_t count = 1, uint64_t operand = 0,
+               uint64_t compare = 0, uint64_t destination = 0,
+               uint32_t length = 0) const
+    {
+        prepare(operation, width, address, count, operand, compare,
+                destination, length);
         reg(THLINK_START) = 1;
     }
 
@@ -583,23 +592,30 @@ void coherence(Device &device, const Options &options, bool remote)
     std::array<uint32_t, Increments> old{};
     std::array<uint32_t, Increments> completed_before{};
     std::array<uint32_t, Increments> completed_after{};
-    // Initialize the clock before START: a guest clock syscall on a timing CPU
-    // can otherwise consume the entire device command interval.
-    Deadline deadline(options.timeout_ms);
-    // Keep the CPU operation interval open across the device command interval.
-    old[0] = value->fetch_add(step, std::memory_order_seq_cst);
-    device.start(THLINK_OP_ADD, sizeof(uint32_t), memory.physical(), Increments, step);
-    for (unsigned i = 1; i < Increments; ++i) {
-        uint32_t count = device.completed();
-        if (i == Increments / 2) {
-            while (count == 0 && device.status() == THLINK_STATUS_BUSY) {
-                deadline.poll("THLink coherence first device progress");
-                count = device.completed();
+    device.prepare(THLINK_OP_ADD, sizeof(uint32_t), memory.physical(),
+                   Increments, step);
+    volatile uint32_t &start = device.reg(THLINK_START);
+    volatile uint32_t &completed = device.reg(THLINK_COMPLETED);
+    volatile uint32_t &status = device.reg(THLINK_STATUS);
+    constexpr unsigned launch_index = Increments / 2;
+    // Warm this exact CPU loop, its data and MMIO accesses before launching the
+    // device's single 100-operation command. Returning from a cold START helper
+    // or fetching the first loop instructions can otherwise hide the whole
+    // device burst, depending on compiler layout. The last 50 CPU operations
+    // stay in this already-running loop with no calls on its normal path.
+    for (unsigned i = 0; i < Increments; ++i) {
+        if (i == launch_index) {
+            start = 1;
+            uint64_t polls = 0;
+            while (completed == 0 && status == THLINK_STATUS_BUSY) {
+                if (++polls == PollLimit)
+                    fail("THLink coherence first device progress timed out");
+                asm volatile("pause" ::: "memory");
             }
         }
-        completed_before[i] = count;
+        completed_before[i] = completed;
         old[i] = value->fetch_add(step, std::memory_order_seq_cst);
-        completed_after[i] = device.completed();
+        completed_after[i] = completed;
     }
     device.wait(Increments);
     const uint32_t final = value->load(std::memory_order_seq_cst);
@@ -609,14 +625,16 @@ void coherence(Device &device, const Options &options, bool remote)
     uint32_t previous_completed = 0;
     bool monotonic_progress = true;
     for (unsigned i = 1; i < Increments; ++i) {
-        monotonic_progress &= completed_before[i] >= previous_completed &&
-            completed_after[i] >= completed_before[i] &&
-            completed_after[i] <= Increments;
-        previous_completed = completed_after[i];
-        if (completed_before[i] > 0 && completed_after[i] < Increments) {
-            if (overlap_updates == 0)
-                first_overlap = i;
-            ++overlap_updates;
+        if (i >= launch_index) {
+            monotonic_progress &= completed_before[i] >= previous_completed &&
+                completed_after[i] >= completed_before[i] &&
+                completed_after[i] <= Increments;
+            previous_completed = completed_after[i];
+            if (completed_before[i] > 0 && completed_after[i] < Increments) {
+                if (overlap_updates == 0)
+                    first_overlap = i;
+                ++overlap_updates;
+            }
         }
         if (old[i] > old[i - 1] + step)
             ++gaps;
@@ -625,11 +643,14 @@ void coherence(Device &device, const Options &options, bool remote)
     }
     std::printf("THLINK_COHERENCE memory=%s cpu=%u device=%u step=%u final=%u "
                 "expected=%u cpu_first=%u cpu_last=%u gaps=%u overlap_updates=%u "
-                "overlap_first_cpu=%u overlap_before=%u overlap_after=%u\n",
+                "overlap_first_cpu=%u overlap_before=%u overlap_after=%u "
+                "launch_cpu=%u launch_before=%u launch_after=%u\n",
                 remote ? "device" : "host", Increments, device.completed(), step,
                 final, expected, old.front(), old.back(), gaps, overlap_updates,
-                first_overlap, completed_before[first_overlap],
-                completed_after[first_overlap]);
+                first_overlap, overlap_updates ? completed_before[first_overlap] : 0,
+                overlap_updates ? completed_after[first_overlap] : 0,
+                launch_index, completed_before[launch_index],
+                completed_after[launch_index]);
     if (final != expected || old.front() != 0 || old.back() >= final ||
         !monotonic_progress || gaps == 0 || overlap_updates == 0) {
         fail("coherence requires final value, complete device count, monotonic CPU "
