@@ -510,7 +510,7 @@ void atomic_width(Device &device, Memory &memory)
                     uint64_t(operation.expected),
                     operation.opcode == THLINK_OP_CSWAP ? "match,mismatch" : "na");
     }
-    value->~atomic<T>();
+    std::destroy_at(value);
 }
 
 void atomics(Device &device, const Options &options)
@@ -635,7 +635,7 @@ void coherence(Device &device, const Options &options, bool remote)
         fail("coherence requires final value, complete device count, monotonic CPU "
              "old values, interleaved updates, and CPU work during device progress");
     }
-    value->~atomic<uint32_t>();
+    std::destroy_at(value);
 }
 
 } // namespace
