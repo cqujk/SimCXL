@@ -91,3 +91,27 @@ python3 scripts/run_THLink_acceptance.py \
 无 `/dev/kvm` 权限的服务器可在相同命令后增加 `--boot-cpu ATOMIC`。小镜像省去完整系统的服务启动，但仍须完成真实 Linux 引导；原子启动 CPU 的运行速度比 KVM 慢，可以增大 `--boot-timeout`。测试阶段仍切换至 TIMING CPU。所有设备内存放置和六项结果检查保持启用。
 
 本机已在默认 3 GiB 主机内存、2 GiB 设备内存、2.4 GHz、单核配置下，用同一内核和 guest 程序完成这份小磁盘的六项实际验证。详细结果见 [小磁盘本地验证记录](THLink-minimal-image-validation.json)。这份记录描述本机 KVM→TIMING 的运行，服务器运行须另保留其实际结果。
+
+本机还完成了相同 3 GiB / 2 GiB 配置的 ATOMIC→TIMING 全系统验证，六项及十种原子操作全部通过，实际用时 916.516 秒。采用标准 C++17 `std::destroy_at` 的最终 guest 版本也完成 KVM→TIMING 验证，六项全部通过。两次运行的二进制 SHA-256、CPU 切换时刻、DMA 与并发交错证据见[启动与编译兼容性验证](THLink-portability-validation.json)及[最终 guest 逐项日志](validation/THLink-big-node-portability.log)。
+
+## 2026-12-14 服务器实测
+
+服务器从远程分支 `codex/thlink-big-node` 获取源码，在 `/home/jk/SimTHLink` 完成 gem5 构建、GCC 11 静态 guest 构建和 Python 3.10 下的 71 项配置回归。服务器运行的 guest 是本地 GCC 13 构建并核对 SHA-256 的静态程序；服务器 GCC 11 构建产物与实际执行产物的校验值分别记录，二者来自同一份 guest 源码。
+
+六项全系统验收全部通过。服务器无 KVM 访问权限，使用 ATOMIC→TIMING、单核 2.4 GHz、1 GiB 主机内存和 1 GiB 设备内存，实际用时 1171.809 秒。两个 DMA 方向各搬运 101 个元素、404 字节；两项一致性测试的最终值为 200、400，且 CPU 更新期间设备完成次数分别从 23 推进到 79、从 7 推进到 63。该配置保留要求的全部操作次数，只调整内存容量。详见[服务器验证记录](THLink-server-validation.json)和[逐项通过日志](validation/THLink-big-node-server.log)。
+
+复用服务器现有资源运行同一套测试，运行器会自动创建新的输出目录：
+
+```bash
+cd /home/jk/SimTHLink
+python3 scripts/run_THLink_acceptance.py \
+  --kernel /home/jk/THLink-inputs/vmlinux \
+  --disk-image /home/jk/THLink-inputs/THLink-acceptance.img \
+  --guest-binary /home/jk/THLink-inputs/THLink_acceptance \
+  --boot-cpu ATOMIC --host-memory 1GiB --device-memory 1GiB \
+  --kernel-arg init=/init --kernel-arg rootfstype=ext4 \
+  --kernel-arg quiet --kernel-arg loglevel=3 \
+  --boot-timeout 1800 --test-timeout 1200
+```
+
+上述命令复用已验证的静态 guest。要运行服务器新编译的 guest，可去掉 `--guest-binary` 参数；默认使用 `tests/THLink_tests/THLink_acceptance`，其实际运行结果须保留为新的报告。

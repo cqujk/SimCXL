@@ -8,28 +8,40 @@
 
 ## 使用已有 Linux 产物
 
-默认使用工作区中已有产物：
+指定现有外部 Linux 产物的实际位置：
 
-- `../artifacts/THLink-linux-v1/boot/vmlinux`
-- `../artifacts/THLink-linux-v1/parsec-THLinksim.img`
-- 驱动 ABI：`../linux-6.12/include/uapi/linux/THLinksim.h`
+- `--kernel`：包含模拟器对象驱动的 Linux 内核。
+- `--disk-image`：可启动且执行 readfile 脚本的只读原始磁盘。
+- `--linux-source`：外部 Linux 源码；或用 `--linux-uapi-header` 直接指定其模拟器 UAPI 头文件。
 
 启动器只读取这些产物，guest 各使用独立的 `disk.cow`。它会编译一个静态 x86-64
 测试程序，再通过 gem5 readfile 脚本的 base64 数据注入 guest，不依赖磁盘中工具的
-安装路径。使用源码内核头时只单独暂存 `THLinksim.h`，其余 userspace 类型使用主机已
-安装的标准 Linux UAPI 头，避免直接把内核整个 include/uapi 当作用户头目录。
+安装路径。[UAPI 导出器](../scripts/export_THLink_uapi.py) 自动识别外部头中的
+`*_ABI_VERSION` 与 `*_IOCTL_MAGIC` 前缀，生成本次输出目录下的
+`headers/linux/THLinksim.h`；仅转换公开名称，保持数值 ABI 和结构布局。其余 userspace
+类型使用主机已安装的标准 Linux UAPI 头，避免直接把内核整个 include/uapi 当作用户头目录。
+运行器默认使用 UAPI 结构前缀生成实际内核模块参数，必要时通过
+`--external-module-prefix` 显式指定。仓库改名不修改外部 Linux 源码、二进制或设备节点名称。
 
 ```bash
+cd /path/to/SimTHLink
+export GUEST_KERNEL=/path/to/vmlinux
+export GUEST_DISK_IMAGE=/path/to/guest.img
+export LINUX_SOURCE=/path/to/linux-source
 # 先编译支持 shared/BI 的 gem5。
 JOBS=1 bash scripts/build_simbricks.sh
 
 # 两 Linux 主机、两四表交换机、两 Type-3；SimpleMemory 便于首先验收协议。
 python3 scripts/run_simbricks_THLink_shared_fs.py \
+  --kernel "$GUEST_KERNEL" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --output output/validation/THLink-shared-fs-simple \
   --rounds 8 --native-media simple --timeout 1800
 
 # 使用原生 Type-3 的 DDR 介质路径。
 python3 scripts/run_simbricks_THLink_shared_fs.py \
+  --kernel "$GUEST_KERNEL" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --output output/validation/THLink-shared-fs-ddr \
   --rounds 8 --native-media ddr --timeout 1800
 ```
@@ -39,7 +51,7 @@ python3 scripts/run_simbricks_THLink_shared_fs.py \
 默认 KVM 仅用于 OS fast-forward，不访问待测 THLink 数据：
 
 1. 固定拓扑已配置，SimBricks 链路完成握手。
-2. 每台主机把 E820 type-20 aperture 通过 `THLinksim.mode=reserved` 留出。
+2. 每台主机把 E820 type-20 aperture 通过外部模块的 `<前缀>.mode=reserved` 参数留出。
 3. host adapter 延后启动传输调度；OS 在 KVM 上启动并安装测试程序。
 4. guest 写出 ROI 标记；注入程序通过明确的 MMIO m5op 执行即时 exit，
    位于任何 THLinkSIM ioctl 和远端数据访问之前。
@@ -82,7 +94,7 @@ guest ready 报告保留 `/proc/mtrr`，HostAdapter 继续拒绝把 UC/direct st
 
 `tests/THLink_tests/THLink_shared_guest.c` 直接使用现有 Linux ioctl ABI：
 
-1. 检查 `/dev/THLinksimctl` 及 ABI 版本。
+1. 在 `/dev/*simctl` 中发现并验证控制设备及 ABI 版本；也可通过 `THLINK_CONTROL_DEVICE` 显式指定节点。
 2. 注册私有 pool 和 WB + COHERENT shared extent。
 3. 分配私有页、检查零值、写入各主机不同的数据。
 4. attach 共享页，两主机使用不同控制缓存行上的 release/acquire 序列号和应答。

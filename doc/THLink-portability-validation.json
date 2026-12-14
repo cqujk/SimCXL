@@ -1,0 +1,100 @@
+{
+  "date": "2026-12-14",
+  "scope": "Local full-system verification of non-KVM boot and the portable C++17 guest build",
+  "passed": true,
+  "kernel_sha256": "4829b32d218af2434e2458c97565ad41f5669c8043d498c63cd9adce45c62b00",
+  "disk_sha256": "bc978c95e587507b0a88d4da61682deae2db8ffa51b64aee089f0fe5394e557b",
+  "disk_bytes": 67108864,
+  "runs": {
+    "atomic_boot": {
+      "passed": true,
+      "boot_cpu": "ATOMIC",
+      "test_cpu": "TIMING",
+      "cores": 1,
+      "clock": "2.4GHz",
+      "host_memory": "3GiB",
+      "device_memory": "2GiB",
+      "host_node": 0,
+      "device_node": 1,
+      "guest_sha256": "4f2ddab5bb5552cc7189386106397e14bdc41649eb9fbf185f332a191a5a4ee8",
+      "elapsed_seconds": 916.516,
+      "cases_passed": [
+        "load-store",
+        "atomics",
+        "dma-read",
+        "dma-write",
+        "coherence-host",
+        "coherence-device"
+      ],
+      "atomic_variants_passed": [
+        "ADD32",
+        "AND32",
+        "OR32",
+        "XOR32",
+        "CSWAP32",
+        "ADD64",
+        "AND64",
+        "OR64",
+        "XOR64",
+        "CSWAP64"
+      ],
+      "switch_tick": 1611055110087,
+      "completion_tick": 2016039756322,
+      "runtime_report": "output/validation/THLink-acceptance-minimal-atomic-quiet/result.json",
+      "dma_evidence": [
+        "THLINK_DMA direction=host-to-device words=101 bytes=404 first=0 last=100 completed=404 src=0xbcd86040 dst=0x17ff00040",
+        "THLINK_DMA direction=device-to-host words=101 bytes=404 first=100 last=200 completed=404 src=0x17ff00040 dst=0xbcd86040"
+      ],
+      "coherence_evidence": [
+        "THLINK_COHERENCE memory=host cpu=100 device=100 step=1 final=200 expected=200 cpu_first=0 cpu_last=199 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=23 overlap_after=79",
+        "THLINK_COHERENCE memory=device cpu=100 device=100 step=2 final=400 expected=400 cpu_first=0 cpu_last=398 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=7 overlap_after=63"
+      ]
+    },
+    "portable_guest": {
+      "passed": true,
+      "boot_cpu": "KVM",
+      "test_cpu": "TIMING",
+      "cores": 1,
+      "clock": "2.4GHz",
+      "host_memory": "3GiB",
+      "device_memory": "2GiB",
+      "host_node": 0,
+      "device_node": 1,
+      "guest_sha256": "9ee219b11dda50a1c7531477cde9c3a4e6cb48f77c4708007047552040bd8f8d",
+      "elapsed_seconds": 30.237,
+      "cases_passed": [
+        "load-store",
+        "atomics",
+        "dma-read",
+        "dma-write",
+        "coherence-host",
+        "coherence-device"
+      ],
+      "atomic_variants_passed": [
+        "ADD32",
+        "AND32",
+        "OR32",
+        "XOR32",
+        "CSWAP32",
+        "ADD64",
+        "AND64",
+        "OR64",
+        "XOR64",
+        "CSWAP64"
+      ],
+      "switch_tick": 1164133466073,
+      "completion_tick": 1585487094943,
+      "runtime_report": "output/validation/THLink-acceptance-portability-final/result.json",
+      "dma_evidence": [
+        "THLINK_DMA direction=host-to-device words=101 bytes=404 first=0 last=100 completed=404 src=0xbfe6f040 dst=0x17ff11040",
+        "THLINK_DMA direction=device-to-host words=101 bytes=404 first=100 last=200 completed=404 src=0x17ff11040 dst=0xbfe6f040"
+      ],
+      "coherence_evidence": [
+        "THLINK_COHERENCE memory=host cpu=100 device=100 step=1 final=200 expected=200 cpu_first=0 cpu_last=199 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=39 overlap_after=95",
+        "THLINK_COHERENCE memory=device cpu=100 device=100 step=2 final=400 expected=400 cpu_first=0 cpu_last=398 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=7 overlap_after=63"
+      ],
+      "guest_source_commit": "8f8ec190c63936b4776f97eeed2312724cad4fcf",
+      "guest_bytes": 1899152
+    }
+  }
+}

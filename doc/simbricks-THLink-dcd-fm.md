@@ -5,39 +5,54 @@
 ## 从工作区运行
 
 ```bash
-cd /home/jiake/project/SimTHLink-main
+cd /path/to/SimTHLink
+# 按实际位置填写外部内核源码、基线产物和只读磁盘。外部文件不随仓库改名。
+export LINUX_SOURCE=/path/to/linux-source
+export KERNEL_BASELINE=/path/to/kernel-baseline
+export GUEST_DISK_IMAGE=/path/to/guest.img
+export DCD_ARTIFACT="$PWD/output/THLink-dcd-kernel"
 # 已有产物时直接从 python3 开始。重建时使用两个脚本：
 bash scripts/build_THLink_dcd_kernel.sh
 JOBS=2 bash scripts/build_simbricks.sh
 
 # 共享与池化，Linux WB 缓存，DDR，4 KiB DC 块，4 ns 合包窗
 python3 scripts/run_simbricks_THLink_shared_fs.py --dcd --native-media ddr \
+  --kernel "$DCD_ARTIFACT/boot/vmlinux" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --rounds 8 --output output/validation/THLink-dcd-fs
 
 # 将每台设备给 FM 使用的预算限制为 32 KiB。强制主机 B 向 A 交接私有容量
 python3 scripts/run_simbricks_THLink_shared_fs.py --dcd --native-media ddr \
+  --kernel "$DCD_ARTIFACT/boot/vmlinux" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --rounds 4 --dc-budget-bytes 32768 --dc-limit 3 \
   --output output/validation/THLink-dcd-fs-pressure
 
 # 验证不同块大小、更多合包以及真实跨 FLIT 负载
 python3 scripts/run_simbricks_THLink_shared_fs.py --dcd --native-media simple \
+  --kernel "$DCD_ARTIFACT/boot/vmlinux" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --rounds 2 --dc-block 65536 --pack-timeout-ps 128000 \
   --output output/validation/THLink-dcd-fs-simple64k
 
 # 静态旧路径回归：原内核，无 FM
 python3 scripts/run_simbricks_THLink_shared_fs.py --native-media ddr \
+  --kernel "$KERNEL_BASELINE/boot/vmlinux" --disk-image "$GUEST_DISK_IMAGE" \
+  --linux-source "$LINUX_SOURCE" \
   --rounds 2 --output output/validation/THLink-dcd-static-regression
 python3 -m unittest discover -s tests/simbricks -p 'test_THLink*.py'
 ```
 
-使用 KVM 启动（需能访问 `/dev/kvm`），`--boot-cpu timing` 是较慢的备选路径。新内核 `../artifacts/THLink-dcd/boot/vmlinux` 内置 `CONFIG_THLinkSIM_OBJECTS=y`，配置、System.map、UAPI 和 SHA256SUMS 在同一产物目录。构建脚本复用 `../artifacts/THLink-linux-v1/build`；可用 `KERNEL_BUILD` 指定空的绝对路径从旧版 boot/config 重建。原内核保留。默认磁盘 `../artifacts/THLink-linux-v1/parsec-THLinksim.img` 由每个 guest 使用独立 COW，测试 ELF 静态编译后由 readfile 注入。新运行请另选输出目录，以免覆盖同名测试结果。
+使用 KVM 启动（需能访问 `/dev/kvm`），`--boot-cpu timing` 是较慢的备选路径。上述环境变量分别指定外部资源与新内核产物目录；若直接使用已有 DCD 内核，将 `--kernel` 改为其真实路径即可。`KERNEL_BASELINE` 需包含 `boot/config`；构建脚本默认复用其 `build` 目录，也可用 `KERNEL_BUILD` 指定空的绝对路径。输出的内核、配置、System.map、兼容 UAPI 和 SHA256SUMS 位于 `DCD_ARTIFACT` 中。每个 guest 使用独立 COW；测试 ELF 静态编译后由 readfile 注入。新运行请另选输出目录，以免覆盖同名测试结果。
+
+[UAPI 导出器](../scripts/export_THLink_uapi.py) 通过外部头中的 `*_ABI_VERSION` 和 `*_IOCTL_MAGIC` 识别协议前缀，生成 THLink 命名的兼容头，保持常量、ioctl 编号与结构布局。构建脚本据此检查外部内核真实的 `CONFIG_<前缀>_OBJECTS=y`；可用 `LINUX_UAPI_HEADER`、`EXTERNAL_OBJECTS_CONFIG` 显式指定头文件和配置项。运行器的 `--linux-uapi-header` 可直接指定外部头文件，`--external-module-prefix` 可覆盖从 UAPI 推断的模块参数前缀。外部源码、镜像中的模块和设备节点保留自身名称，运行器不会将其改名。
 
 ## 如何跟踪一次申请
 
 1. 入口 [run_simbricks_THLink_shared_fs.py](../scripts/run_simbricks_THLink_shared_fs.py) 先验证 [静态拓扑](../configs/simbricks/topologies/pbr_shared.json) 的路由、LD 和 BI 返程，随后根据 `--dcd` 在运行快照生成 `dc` 配置、开启 packed 模式、启动独立 FM。源拓扑保留静态模式，勿直接改源 JSON 的 `runtime_fm`。固定的是窗口、LD 绑定和四张表。`mem1` 具有两个独立的 256 MiB 池化窗口，`mem2` 给两个 LD 提供可共享的 256 MiB 窗口；每主机第一个窗口首个 DC 块预留，首 4 KiB 为 UC 邮箱。
-2. [Linux 驱动](../../linux-6.12/drivers/THLink_mem/THLinksim_objects.c) 在 `THLinksim.mode=reserved THLinksim_objects.dc_base=0x100000000` 下启用 `/dev/THLinksimctl`。运行时不允许静态 REGISTER 绕过授权。初始命名空间管理员用 `THLinkSIM_GET_CAPS` 检查 `THLinkSIM_CAP_DCD`，然后传入清零的 `struct THLinksim_dc`，填 16 字节非零 UUID、kind 和申请字节数，执行 `THLinkSIM_DC_REQUEST`。成功返回对齐后的 size、HPA 与租约代号 lease；失败时忽略输出。
+2. 外部 Linux 驱动使用自身的模块参数与控制设备名称。[主机配置](../configs/simbricks/THLink_shared_fs_host.py) 根据外部前缀生成 `<前缀>.mode=reserved` 和 `<前缀>_objects.dc_base=<邮箱地址>` 启动参数；guest 在 `/dev/*simctl` 中查找并验证 ABI，也可用 `THLINK_CONTROL_DEVICE` 显式指定。运行时不允许静态 REGISTER 绕过授权。初始命名空间管理员用兼容头中的 `THLinkSIM_GET_CAPS` 检查 `THLinkSIM_CAP_DCD`，然后传入清零的 `struct THLinksim_dc`，填 16 字节非零 UUID、kind 和申请字节数，执行 `THLinkSIM_DC_REQUEST`。成功返回对齐后的 size、HPA 与租约代号 lease；失败时忽略输出。
 3. [主机适配器](../src/simbricks/THLink_pbr_host.cc) 将管理页读写与缓存行流量分开。每台主机一个在途命令，轮询不阻塞 gem5 事件循环。[独立 FM](../scripts/THLink_fm.py) 从专属 Unix `SOCK_SEQPACKET` 通道确定发起者，`OFFER` 先占位。驱动检查 HPA、创建 pending 对象、回写用户参数；失败则 `CANCEL`。执行 `ACCEPT` 时设备安装映射并确认，随后驱动才允许枚举和映射。`adding` 和 `releasing` 期间都不允许重复分配该范围。
-4. `POOL` 使用 `THLinkSIM_ALLOC` 从该授权中取出按页对齐的子对象，Linux 保证零初始化。`SHARED` 使用 `THLinkSIM_ATTACH`，两台主机分别申请相同 UUID 和相同对齐容量，才能各自获得对象 fd。二者都对该 fd 执行 `mmap(...,MAP_SHARED,fd,0)`。后续用普通 load/store；示例使用 release/acquire、分行的 sequence/ack 及 64 B payload。见[实际运行的用户程序](../tests/THLink_tests/THLink_shared_guest.c)及 [UAPI](../../linux-6.12/include/uapi/linux/THLinksim.h)。
+4. `POOL` 使用 `THLinkSIM_ALLOC` 从该授权中取出按页对齐的子对象，Linux 保证零初始化。`SHARED` 使用 `THLinkSIM_ATTACH`，两台主机分别申请相同 UUID 和相同对齐容量，才能各自获得对象 fd。二者都对该 fd 执行 `mmap(...,MAP_SHARED,fd,0)`。后续用普通 load/store；示例使用 release/acquire、分行的 sequence/ack 及 64 B payload。见[实际运行的用户程序](../tests/THLink_tests/THLink_shared_guest.c)；兼容 UAPI 保存在本次输出目录的 `headers/linux/THLinksim.h`。
 5. [设备](../src/simbricks/THLink_pbr_device.cc) 由 LD-ID 选择 HPA 解码器，得到 LD 内 DPA；运行时再查该 LD 的有效 extent，缺失则拒绝，命中则 `media = backend_base + backing + DPA - extent.dpa`。DCOH 按最终介质行查目录；BI 按目标 LD 的 extent 反查目标主机 HPA。例：8 轮 DDR 记录中 A 的 LD0 / DPA 4096 和 B 的 LD1 / DPA 0 都映到 mem2 偏移 0，分别使用 HPA `0x110001000` 和 `0x110000000`。两主机用相同 UUID 申请私有池则映到不同后端。
 6. `munmap` 和 `close` 都完成后再调用 `THLinkSIM_DC_RELEASE`，传回原 UUID 和 lease。仍有 fd 或 VMA 时 `EBUSY`，同名新授权拒绝过期 lease。最后一个对象引用释放时驱动刷新映射，主机等在途请求和 BI 排空，设备检查该范围的操作与 BI，再删映射和目录成员。最后一名已接受的成员退出才清除整段目录和字节有效掩码。后续新租约读未写字节返回零，仍访问原生后端；这是逻辑归零，不计物理擦除开销。只有预留、尚未接受的共享请求不能让旧内容继续存活。
 

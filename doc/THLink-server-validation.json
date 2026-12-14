@@ -1,0 +1,125 @@
+{
+  "date": "2026-12-14",
+  "scope": "Six big-node acceptance cases executed in a Linux full-system guest on the remote server",
+  "passed": true,
+  "branch": "codex/thlink-big-node",
+  "source_commit": "8f8ec190c63936b4776f97eeed2312724cad4fcf",
+  "source_transport": "GitHub public Git database API; Git object hashes verified; Git fast-forward checkout",
+  "tracked_changes_at_collection": "",
+  "builds": {
+    "simulator": {
+      "passed": true,
+      "build_source_commit": "c8712db491e276738792c811b59875ffb774469c",
+      "sha256": "ecef03f36fc1eed5e389282151c99772698bd3be55349b4936b97a62cc2460bc",
+      "compiler": "g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0"
+    },
+    "server_guest": {
+      "passed": true,
+      "source_commit": "8f8ec190c63936b4776f97eeed2312724cad4fcf",
+      "compiler": "g++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0",
+      "sha256": "c047e8c1dfcb6cff88a3976fa8317b68b5e88a22315848ff5a6b283b052a6f92",
+      "executed_in_this_suite": false
+    },
+    "suite_guest": {
+      "source_commit": "8f8ec190c63936b4776f97eeed2312724cad4fcf",
+      "sha256": "9ee219b11dda50a1c7531477cde9c3a4e6cb48f77c4708007047552040bd8f8d",
+      "origin": "Locally built static GCC 13 guest, stripped, copied to the remote host and hash verified; identical guest source also builds with server GCC 11"
+    }
+  },
+  "configuration": {
+    "boot_cpu": "ATOMIC",
+    "test_cpu": "TIMING",
+    "host_node": 0,
+    "device_node": 1,
+    "host_memory": "1GiB",
+    "device_memory": "1GiB",
+    "cores": 1,
+    "clock": "2.4GHz",
+    "protocol": "THLink_MESI_Two_Level"
+  },
+  "resources": {
+    "kernel_sha256": "4829b32d218af2434e2458c97565ad41f5669c8043d498c63cd9adce45c62b00",
+    "disk_sha256": "bc978c95e587507b0a88d4da61682deae2db8ffa51b64aee089f0fe5394e557b",
+    "disk_bytes": 67108864,
+    "disk_writes": "Per-run COW; input disk read-only",
+    "guest_sha256": "9ee219b11dda50a1c7531477cde9c3a4e6cb48f77c4708007047552040bd8f8d"
+  },
+  "results": {
+    "cases_passed": [
+      "load-store",
+      "atomics",
+      "dma-read",
+      "dma-write",
+      "coherence-host",
+      "coherence-device"
+    ],
+    "atomic_variants_passed": [
+      "ADD32",
+      "AND32",
+      "OR32",
+      "XOR32",
+      "CSWAP32",
+      "ADD64",
+      "AND64",
+      "OR64",
+      "XOR64",
+      "CSWAP64"
+    ],
+    "switch_tick": 1348557055758,
+    "completion_tick": 1734606925447,
+    "exits": 2,
+    "cause": "m5_exit instruction encountered"
+  },
+  "elapsed_seconds": 1171.809,
+  "dma_evidence": [
+    "THLINK_DMA direction=host-to-device words=101 bytes=404 first=0 last=100 completed=404 src=0x2de6040 dst=0x13ff11040",
+    "THLINK_DMA direction=device-to-host words=101 bytes=404 first=100 last=200 completed=404 src=0x13ff11040 dst=0x2de6040"
+  ],
+  "coherence_evidence": [
+    "THLINK_COHERENCE memory=host cpu=100 device=100 step=1 final=200 expected=200 cpu_first=0 cpu_last=199 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=23 overlap_after=79",
+    "THLINK_COHERENCE memory=device cpu=100 device=100 step=2 final=400 expected=400 cpu_first=0 cpu_last=398 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=7 overlap_after=63"
+  ],
+  "regressions": {
+    "python_configuration_tests": 71,
+    "python": "3.10.12",
+    "passed": true
+  },
+  "command": [
+    "python3",
+    "/home/jk/SimTHLink/scripts/run_THLink_acceptance.py",
+    "--kernel",
+    "/home/jk/THLink-inputs/vmlinux",
+    "--disk-image",
+    "/home/jk/THLink-inputs/THLink-acceptance.img",
+    "--guest-binary",
+    "/home/jk/THLink-inputs/THLink_acceptance",
+    "--boot-cpu",
+    "ATOMIC",
+    "--host-memory",
+    "1GiB",
+    "--device-memory",
+    "1GiB",
+    "--outdir",
+    "/home/jk/SimTHLink/output/validation/THLink-acceptance-server",
+    "--kernel-arg",
+    "init=/init",
+    "--kernel-arg",
+    "rootfstype=ext4",
+    "--kernel-arg",
+    "quiet",
+    "--kernel-arg",
+    "loglevel=3",
+    "--boot-timeout",
+    "1800",
+    "--test-timeout",
+    "1200"
+  ],
+  "full_artifacts": "/home/jk/SimTHLink/output/validation/THLink-acceptance-server",
+  "console_excerpt": "validation/THLink-big-node-server.log",
+  "notes": [
+    "The server user cannot access KVM; Linux boot uses ATOMIC, then all acceptance checks execute with the TIMING CPU.",
+    "One GiB of host memory and one GiB of device memory shorten non-KVM boot. All 101-element DMA and 100-operation coherence workloads are unchanged.",
+    "The simulator build predates the final guest-only standard C++17 destructor portability edit; simulator and protocol source are unchanged.",
+    "The independent 64 MiB ext4 userspace disk uses the same supplied Linux kernel. The original 24 GiB disk also passed the six cases in the separate local validation."
+  ]
+}

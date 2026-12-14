@@ -60,6 +60,7 @@ sudo apt install build-essential git m4 scons zlib1g zlib1g-dev \
 
    ```bash
    git clone --branch codex/thlink-big-node https://github.com/cqujk/SimCXL.git SimTHLink
+   cd SimTHLink
    ```
 
 2. When building SimTHLink, there are multiple binary types that can be created. Just like in gem5, the options are opt, fast, and debug. In general, the opt version is the best in most circumstances.
@@ -102,7 +103,7 @@ Both of these files can be created or compiled following the [gem5 documentation
    sudo ./build/X86/gem5.opt configs/example/gem5_library/x86-THLink-type3-with-classic.py
    ```
 
-For more configurable system component parameters, please refer to the [gem5 standard library](https://www.gem5.org/documentation/gem5-stdlib/overview). You can also use `x86-THLink-x86-THLink-type3-with-classic.py` as a reference to customize your system configuration file.
+For more configurable system component parameters, please refer to the [gem5 standard library](https://www.gem5.org/documentation/gem5-stdlib/overview). You can also use [x86-THLink-type3-with-classic.py](configs/example/gem5_library/x86-THLink-type3-with-classic.py) as a reference to customize your system configuration file.
 
 3. Install `m5term` (Optional).
 

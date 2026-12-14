@@ -1,14 +1,14 @@
 # SimTHLink WSL 测试环境
 
-项目目录：`/home/jiake/project/SimTHLink-main`。
+以下命令在实际的 Git 仓库根目录执行；将示例 `/path/to/SimTHLink` 替换为本地 checkout 路径。
 
 本次配置使用 Ubuntu 24.04 / WSL2、GCC 13、Python 3.12、SCons 和 lld。
-这是 ZIP 解压目录，没有 `.git`；无需重新下载或初始化仓库。
+下文保留原有 WSL 环境的构建和验证记录。大节点六项验收使用独立的[运行说明](doc/THLink-big-node-acceptance.md)。
 
 ## 安装与构建
 
 ```bash
-cd ~/project/SimTHLink-main
+cd /path/to/SimTHLink
 bash scripts/setup_wsl.sh     # 依赖已安装时无需重复执行
 bash scripts/build_wsl.sh
 ```
@@ -26,7 +26,7 @@ bash scripts/build_wsl.sh
 ## 无镜像测试
 
 ```bash
-cd ~/project/SimTHLink-main
+cd /path/to/SimTHLink
 bash scripts/test_wsl.sh
 ```
 
@@ -91,7 +91,7 @@ scons build/X86_THLink_MESI/gem5.opt --linker=lld -j3
   全部 PARSEC；实际执行的程序由 readfile 脚本选择。
 
 ```bash
-cd /home/jiake/project/SimTHLink-main
+cd /path/to/SimTHLink
 bash scripts/test_fs_wsl.sh asic
 bash scripts/test_fs_wsl.sh fpga
 ```
@@ -131,8 +131,9 @@ guest 报告成功、THLink 控制器 Timing 请求/响应均大于零，并按�
 | ASIC | PASS，最终索引 36864 | 174,433 / 174,433 |
 | FPGA | PASS，最终索引 36864 | 174,500 / 174,500 |
 
-guest 报告 Linux 6.12.0+、NUMA node 0/1，node 1 识别容量约 1007 MiB；THLink 驱动加载并
-创建 `/dev/THLink_mem0`。结果日志位于各自的 `output/validation/fs-THLink-*/` 目录。
+guest 报告 Linux 6.12.0+、NUMA node 0/1，node 1 识别容量约 1007 MiB；设备驱动加载并
+创建由外部内核命名的设备节点。仓库改名不修改既有内核或镜像；大节点新测试通过 PCI sysfs 发现控制页。
+结果日志位于各自的 `output/validation/fs-THLink-*/` 目录。
 
 本测试覆盖实际 guest 启动、镜像根文件系统、定制驱动探测、NUMA 绑定及 THLink.mem
 通路。没有运行完整 lmbench/STREAM/PARSEC 套件，不验证 Type 1/2 或 Ruby。
