@@ -1,0 +1,42 @@
+THLINK_ACCEPTANCE_STAGE=boot
+THLINK_ACCEPTANCE_READY
+THLINK_ACCEPTANCE_STAGE=timing
+THLINK_DEVICE pci=0000:00:06.0 abi=1 control_bar=2 control_offset=0x1000 device_base=0x100000000 device_size=0x80000000
+THLINK_CASE_BEGIN case=load-store
+THLINK_PLACEMENT kind=device node=1 page=0 phys=0x17ff11000 page_bytes=4096
+THLINK_LOAD_STORE_VALUE x_initial=10 x_final=15
+THLINK_LOAD_STORE words=101 width=64 checked=101
+THLINK_CASE_PASS case=load-store
+THLINK_CASE_BEGIN case=atomics
+THLINK_PLACEMENT kind=device node=1 page=0 phys=0x17ff11000 page_bytes=4096
+THLINK_ATOMIC_PASS op=ADD width=32 old=1 final=3 expected=3 cas_paths=na
+THLINK_ATOMIC_PASS op=AND width=32 old=1 final=0 expected=0 cas_paths=na
+THLINK_ATOMIC_PASS op=OR width=32 old=1 final=3 expected=3 cas_paths=na
+THLINK_ATOMIC_PASS op=XOR width=32 old=1 final=2 expected=2 cas_paths=na
+THLINK_ATOMIC_PASS op=CSWAP width=32 old=1 final=2 expected=2 cas_paths=match,mismatch
+THLINK_ATOMIC_PASS op=ADD width=64 old=1 final=4294967299 expected=4294967299 cas_paths=na
+THLINK_ATOMIC_PASS op=AND width=64 old=1 final=0 expected=0 cas_paths=na
+THLINK_ATOMIC_PASS op=OR width=64 old=1 final=4294967299 expected=4294967299 cas_paths=na
+THLINK_ATOMIC_PASS op=XOR width=64 old=1 final=4294967298 expected=4294967298 cas_paths=na
+THLINK_ATOMIC_PASS op=CSWAP width=64 old=1 final=4294967298 expected=4294967298 cas_paths=match,mismatch
+THLINK_CASE_PASS case=atomics
+THLINK_CASE_BEGIN case=dma-read
+THLINK_PLACEMENT kind=host node=0 page=0 phys=0xaf36000 page_bytes=4096
+THLINK_PLACEMENT kind=device node=1 page=0 phys=0x17ff11000 page_bytes=4096
+THLINK_DMA direction=host-to-device words=101 bytes=404 first=0 last=100 completed=404 src=0xaf36040 dst=0x17ff11040
+THLINK_CASE_PASS case=dma-read
+THLINK_CASE_BEGIN case=dma-write
+THLINK_PLACEMENT kind=host node=0 page=0 phys=0xaf36000 page_bytes=4096
+THLINK_PLACEMENT kind=device node=1 page=0 phys=0x17ff11000 page_bytes=4096
+THLINK_DMA direction=device-to-host words=101 bytes=404 first=100 last=200 completed=404 src=0x17ff11040 dst=0xaf36040
+THLINK_CASE_PASS case=dma-write
+THLINK_CASE_BEGIN case=coherence-host
+THLINK_PLACEMENT kind=host node=0 page=0 phys=0xaf36000 page_bytes=4096
+THLINK_COHERENCE memory=host cpu=100 device=100 step=1 final=200 expected=200 cpu_first=0 cpu_last=199 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=31 overlap_after=87
+THLINK_CASE_PASS case=coherence-host
+THLINK_CASE_BEGIN case=coherence-device
+THLINK_PLACEMENT kind=device node=1 page=0 phys=0x17ff11000 page_bytes=4096
+THLINK_COHERENCE memory=device cpu=100 device=100 step=2 final=400 expected=400 cpu_first=0 cpu_last=398 gaps=2 overlap_updates=1 overlap_first_cpu=1 overlap_before=7 overlap_after=63
+THLINK_CASE_PASS case=coherence-device
+THLINK_SUITE_PASS cases=6 atomic_variants=10
+THLINK_ACCEPTANCE_GUEST_RC=0

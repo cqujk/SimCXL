@@ -77,7 +77,7 @@ def download(relative_url, size, md5, offline):
         raise RuntimeError(f"Missing cached fixture in --offline mode: {relative_url}")
     url = BASE_URL + relative_url
     print(f"Download {url} ({size} bytes)", flush=True)
-    request = urllib.request.Request(url, headers={"User-Agent": "SimCXL-pyunit-fixtures/1"})
+    request = urllib.request.Request(url, headers={"User-Agent": "SimTHLink-pyunit-fixtures/1"})
     with urllib.request.urlopen(request, timeout=30) as response:
         length = response.headers.get("Content-Length")
         if length is not None and int(length) != size:

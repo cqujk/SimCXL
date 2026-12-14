@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run two independent SimCXL Linux nodes and verify bidirectional ARP/ping.
+"""Run two independent SimTHLink Linux nodes and verify bidirectional ARP/ping.
 
-Default: KVM, unsynchronized, 512 MiB local + 128 MiB CXL memory per node.
+Default: KVM, unsynchronized, 512 MiB local + 128 MiB THLink memory per node.
 This checks functionality. For timing semantics use --cpu TIMING --sync;
 booting a complete operating system with a timing CPU takes substantially longer.
 """
@@ -67,7 +67,7 @@ def main():
     parser.add_argument("--cpu", choices=("KVM", "TIMING"), default="KVM")
     parser.add_argument("--sync", action="store_true")
     parser.add_argument("--dram-size", default="512MiB")
-    parser.add_argument("--cxl-size", default="128MiB")
+    parser.add_argument("--THLink-size", default="128MiB")
     parser.add_argument("--is-asic", choices=("True", "False"), default="True")
     parser.add_argument("--link-latency", default="500ns")
     parser.add_argument("--sync-interval", default="500ns")
@@ -75,7 +75,7 @@ def main():
     parser.add_argument("--ping-attempts", type=int, default=30)
     parser.add_argument("--ping-count", type=int, default=3)
     parser.add_argument("--max-ticks", type=int, default=300000000000000)
-    parser.add_argument("--cxl-smoke", action="store_true")
+    parser.add_argument("--THLink-smoke", action="store_true")
     parser.add_argument("--boot-exits", type=int, default=1)
     parser.add_argument("--kernel-arg", action="append", default=[])
     options = parser.parse_args()
@@ -109,7 +109,7 @@ def main():
         "synchronized": options.sync,
         "functional_test": True,
         "dram_per_node": options.dram_size,
-        "cxl_per_node": options.cxl_size,
+        "THLink_per_node": options.THLink_size,
         "commands": [],
     }
     start = time.monotonic()
@@ -130,7 +130,7 @@ def main():
     try:
         # Unix socket paths are limited to about 108 bytes. A short private
         # temporary directory also makes cleanup specific to this invocation.
-        with tempfile.TemporaryDirectory(prefix="simcxl-net-") as transport:
+        with tempfile.TemporaryDirectory(prefix="simTHLink-net-") as transport:
             socket = Path(transport) / "eth.sock"
             shm = Path(transport) / "eth.shm"
             report["transport_directory"] = transport
@@ -140,7 +140,7 @@ def main():
                     str(options.gem5.resolve()),
                     "--listener-mode=off",
                     "-d", str(node_dirs[node]),
-                    str(REPO / "configs/simbricks/simcxl_fs.py"),
+                    str(REPO / "configs/simbricks/simTHLink_fs.py"),
                     "--node-id", str(node),
                     "--role", "listen" if node == 0 else "connect",
                     "--socket", str(socket),
@@ -153,7 +153,7 @@ def main():
                     "--disk-image", str(options.disk_image.resolve()),
                     "--cpu", options.cpu,
                     "--dram-size", options.dram_size,
-                    "--cxl-size", options.cxl_size,
+                    "--THLink-size", options.THLink_size,
                     "--is-asic", options.is_asic,
                     "--link-latency", options.link_latency,
                     "--sync-interval", options.sync_interval,
@@ -169,8 +169,8 @@ def main():
                     command.append("--sync")
                 else:
                     command.extend(["--ready-barrier", str(ready_barrier)])
-                if options.cxl_smoke:
-                    command.append("--cxl-smoke")
+                if options.THLink_smoke:
+                    command.append("--THLink-smoke")
                 for argument in options.kernel_arg:
                     command.append(f"--kernel-arg={argument}")
                 report["commands"].append(command)

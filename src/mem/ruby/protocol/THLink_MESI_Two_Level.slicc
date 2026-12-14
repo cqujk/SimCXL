@@ -1,0 +1,7 @@
+protocol "THLink_MESI_Two_Level";
+include "RubySlicc_interfaces.slicc";
+include "THLink_MESI_Two_Level-msg.sm";
+include "THLink_MESI_Two_Level-L1cache.sm";
+include "THLink_MESI_Two_Level-L2cache.sm";
+include "THLink_MESI_Two_Level-dir.sm";
+include "THLink_MESI_Two_Level-dma.sm";

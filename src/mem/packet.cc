@@ -237,7 +237,7 @@ MemCmd::commandInfo[] =
     { {IsRead, IsResponse}, InvalidCmd, "HTMReqResp" },
     { {IsRead, IsRequest}, InvalidCmd, "HTMAbort" },
     { {IsRequest}, InvalidCmd, "TlbiExtSync" },
-    // for cxl.mem extended
+    // for THLink.mem extended
     /* M2SReq */
     { {IsRead, IsRequest, NeedsResponse}, S2MDRS, "M2SReq"},
     /* S2MDRS */

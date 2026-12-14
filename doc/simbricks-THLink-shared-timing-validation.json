@@ -1,0 +1,104 @@
+{
+  "cases": [
+    {
+      "coordinated_stop_tick": 648848000,
+      "dcoh": {
+        "bi_inflight": 0,
+        "birsp_received": 11,
+        "bisnp_sent": 11,
+        "coherent_requests": 14,
+        "conflicts": 0,
+        "directory_entries": 3,
+        "exclusive_grants": 14,
+        "line_waits": 0,
+        "writebacks_during_bi": 6
+      },
+      "different_hpa": false,
+      "host": {
+        "hostA": {
+          "accepted": 59,
+          "bi_completed": 6,
+          "bi_dirty_writebacks": 4,
+          "bi_received": 6,
+          "completed": 59,
+          "early_conflicts": 0,
+          "late_conflicts": 0
+        },
+        "hostB": {
+          "accepted": 57,
+          "bi_completed": 5,
+          "bi_dirty_writebacks": 2,
+          "bi_received": 5,
+          "completed": 57,
+          "early_conflicts": 0,
+          "late_conflicts": 0
+        }
+      },
+      "host_dirty_snoop_writebacks": 6,
+      "output": "output/validation/THLink-shared-se-depth1-fixed/summary.json",
+      "queue_depth": 1,
+      "rounds": 2,
+      "verified": true
+    },
+    {
+      "coordinated_stop_tick": 656336000,
+      "dcoh": {
+        "bi_inflight": 0,
+        "birsp_received": 47,
+        "bisnp_sent": 47,
+        "coherent_requests": 50,
+        "conflicts": 0,
+        "directory_entries": 3,
+        "exclusive_grants": 50,
+        "line_waits": 16,
+        "writebacks_during_bi": 24
+      },
+      "different_hpa": true,
+      "host": {
+        "hostA": {
+          "accepted": 89,
+          "bi_completed": 24,
+          "bi_dirty_writebacks": 16,
+          "bi_received": 24,
+          "completed": 89,
+          "early_conflicts": 0,
+          "late_conflicts": 0
+        },
+        "hostB": {
+          "accepted": 81,
+          "bi_completed": 23,
+          "bi_dirty_writebacks": 8,
+          "bi_received": 23,
+          "completed": 81,
+          "early_conflicts": 0,
+          "late_conflicts": 0
+        }
+      },
+      "host_dirty_snoop_writebacks": 24,
+      "output": "output/validation/THLink-shared-se-depth2-different-hpa/summary.json",
+      "queue_depth": 2,
+      "rounds": 8,
+      "verified": true
+    }
+  ],
+  "checks": [
+    "payload checked every round",
+    "private backing checked after explicit private-only cache flush",
+    "host real dirty snoop writeback",
+    "both switches BI forward and response",
+    "DCOH BI tracking drained",
+    "six credit pools returned",
+    "native backend drain",
+    "same common stop tick"
+  ],
+  "limitations": [
+    "one semantic 256B FLIT per message, no multi-message slot packing",
+    "conservative exclusive fills and invalidate BI",
+    "Early/Late paths not forced; actual counters are zero",
+    "SE test does not replace Linux driver/disk end-to-end testing"
+  ],
+  "private_cache_flush": true,
+  "routing": "four direct tables, no VCS/vPPB objects",
+  "scope": "SE TimingSimpleCPU + Classic WB caches; six synchronous SimBricks model processes; native Type-3 backend",
+  "shared_cache_maintenance": false
+}

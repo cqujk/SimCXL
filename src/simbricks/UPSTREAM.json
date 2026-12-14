@@ -166,7 +166,7 @@
     }
   ],
   "adaptations": {
-    "purpose": "Backport the required PCI support while retaining SimCXL pioPort and custom DMA implementation",
+    "purpose": "Backport the required PCI support while retaining SimTHLink pioPort and custom DMA implementation",
     "base_sha256": {
       "src/dev/io_device.hh": "3619ed60060782e0cd5efd5fa72a95c061ecfbf94d4dbc59d413f3441468691f",
       "src/dev/io_device.cc": "2ddbde928e88d2d0e36f2d546df08b5975f84aa417997f0339afc0f702fb5ae7",

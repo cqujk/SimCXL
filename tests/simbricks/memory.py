@@ -56,7 +56,7 @@ if args.interval_cycles < 20:
     parser.error("use an injection interval of at least 20 cycles")
 
 m5.ticks.setGlobalFrequency("1ps")
-# MemTest's deterministic default seed matches the native CXL smoke test.
+# MemTest's deterministic default seed matches the native THLink smoke test.
 latency = f"{args.latency_ps}ps"
 system = System(
     mem_mode="timing",

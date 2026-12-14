@@ -1,6 +1,6 @@
-# SimCXL WSL 测试环境
+# SimTHLink WSL 测试环境
 
-项目目录：`/home/jiake/project/SimCXL-main`。
+项目目录：`/home/jiake/project/SimTHLink-main`。
 
 本次配置使用 Ubuntu 24.04 / WSL2、GCC 13、Python 3.12、SCons 和 lld。
 这是 ZIP 解压目录，没有 `.git`；无需重新下载或初始化仓库。
@@ -8,7 +8,7 @@
 ## 安装与构建
 
 ```bash
-cd ~/project/SimCXL-main
+cd ~/project/SimTHLink-main
 bash scripts/setup_wsl.sh     # 依赖已安装时无需重复执行
 bash scripts/build_wsl.sh
 ```
@@ -26,11 +26,11 @@ bash scripts/build_wsl.sh
 ## 无镜像测试
 
 ```bash
-cd ~/project/SimCXL-main
+cd ~/project/SimTHLink-main
 bash scripts/test_wsl.sh
 ```
 
-脚本依次执行仓库原有的 Hello 样例、CXL Type 3 ASIC/FPGA 参数两种模式和
+脚本依次执行仓库原有的 Hello 样例、THLink Type 3 ASIC/FPGA 参数两种模式和
 Python 单元测试。输出保存在 `output/validation/`。
 脚本使用原始 Python 单元测试运行器，不跳过测试。3 个缺失的资源测试数据由
 `scripts/prepare_pyunit_resources.py` 预先准备，下载量合计约 31 KB，逐项校验
@@ -50,22 +50,22 @@ GoogleTest XML 报告保存在 `build/X86/unittests.opt/`，汇总为
 
 ```bash
 build/X86/gem5.opt -d output/hello configs/learning_gem5/part1/simple.py
-build/X86/gem5.opt -d output/cxl-asic tests/cxl_tests/type3_smoke.py
-build/X86/gem5.opt -d output/cxl-fpga tests/cxl_tests/type3_smoke.py --is-asic False
+build/X86/gem5.opt -d output/THLink-asic tests/THLink_tests/type3_smoke.py
+build/X86/gem5.opt -d output/THLink-fpga tests/THLink_tests/type3_smoke.py --is-asic False
 ```
 
-CXL 测试的数据通路为 `MemTest → CXLBridge → CXLMemCtrl → SimpleMemory`。
+THLink 测试的数据通路为 `MemTest → THLinkBridge → THLinkMemCtrl → SimpleMemory`。
 MemTest 按自身写入参考值校验读取数据，默认要求完成 10,000 次读取，并检查桥和
-控制器的请求、响应成功计数均大于零。它验证 CXL.mem 时序通路和数据一致性。
+控制器的请求、响应成功计数均大于零。它验证 THLink.mem 时序通路和数据一致性。
 此测试使用 SimpleMemory 作为后端，不等同于完整 DRAM 模型的性能标定。
 
 ## 无镜像测试边界
 
 以上测试不需要内核、磁盘镜像、sudo 或 KVM；首次准备小型单测数据时需要联网。
 这些测试不验证 guest 驱动、NUMA 内存分配、
-CXL Type 1/2 加速器或 Ruby 一致性协议。
+THLink Type 1/2 加速器或 Ruby 一致性协议。
 
-仓库原有 `configs/example/gem5_library/x86-cxl-type3-with-classic.py` 仍指向
+仓库原有 `configs/example/gem5_library/x86-THLink-type3-with-classic.py` 仍指向
 作者机器的 `/home/xxx/code/fs_image/`。该配置中 `--test_cmd` 对应的执行行被注释，
 实际 guest 命令为 `/home/test_code/simple_test`。本机新增独立全系统测试入口，
 自动使用项目根目录的 `vmlinux` 和 `parsec.img`，见下节。
@@ -73,9 +73,9 @@ CXL Type 1/2 加速器或 Ruby 一致性协议。
 Type 1/2 的 Ruby 协议构建命令（本轮无镜像测试不使用）：
 
 ```bash
-scons defconfig build/X86_CXL_MESI build_opts/X86
-scons setconfig build/X86_CXL_MESI RUBY_PROTOCOL_CXL_MESI_TWO_LEVEL=y
-scons build/X86_CXL_MESI/gem5.opt --linker=lld -j3
+scons defconfig build/X86_THLink_MESI build_opts/X86
+scons setconfig build/X86_THLink_MESI RUBY_PROTOCOL_THLink_MESI_TWO_LEVEL=y
+scons build/X86_THLink_MESI/gem5.opt --linker=lld -j3
 ```
 
 `/dev/kvm` 已确认可用，用户 `jiake` 已加入 `kvm` 组。
@@ -85,18 +85,18 @@ scons build/X86_CXL_MESI/gem5.opt --linker=lld -j3
 
 本机现已提供：
 
-- `vmlinux`：x86-64 Linux 6.12.0+ 内核，包含本项目定制的 CXL/NUMA 支持。
+- `vmlinux`：x86-64 Linux 6.12.0+ 内核，包含本项目定制的 THLink/NUMA 支持。
 - `parsec.img`：24 GiB 原始磁盘镜像，MBR 第 1 分区为 ext4，包含 Ubuntu
   18.04.2 用户空间、numactl、m5、编译器和基准程序。文件名不代表自动运行
   全部 PARSEC；实际执行的程序由 readfile 脚本选择。
 
 ```bash
-cd /home/jiake/project/SimCXL-main
+cd /home/jiake/project/SimTHLink-main
 bash scripts/test_fs_wsl.sh asic
 bash scripts/test_fs_wsl.sh fpga
 ```
 
-默认使用 1 个 CPU、3 GiB 普通内存、1 GiB CXL 内存。以 KVM 快速启动，guest
+默认使用 1 个 CPU、3 GiB 普通内存、1 GiB THLink 内存。以 KVM 快速启动，guest
 第一次 `m5 exit` 后切换到 Timing CPU 并清零统计，再运行：
 
 ```bash
@@ -104,41 +104,41 @@ numactl -N 0 -m 1 /home/test_code/simple_test
 ```
 
 该程序从磁盘镜像加载，在 guest Linux 中分配 8 MiB 数组，构造指针链并执行
-1,000,000 次依赖读取。测试要求最终索引为 36864、CXL 驱动加载、节点 1 存在、
-guest 报告成功、CXL 控制器 Timing 请求/响应均大于零，并按预期退出。
+1,000,000 次依赖读取。测试要求最终索引为 36864、THLink 驱动加载、节点 1 存在、
+guest 报告成功、THLink 控制器 Timing 请求/响应均大于零，并按预期退出。
 
 模拟磁盘使用 `RawDiskImage(read_only=True)` 外加 `CowDiskImage`，guest 的文件系统
 写入留在写时复制层中，不修改原始 `parsec.img`。本分支板级代码已把磁盘设备设为
 `/dev/sda1`，因此配置中不再附加 `root_partition='1'`，避免生成 `/dev/sda11`。
 
-每次结果写入独立的 `output/validation/fs-cxl-asic-<时间>-<PID>/` 或 FPGA 目录：
+每次结果写入独立的 `output/validation/fs-THLink-asic-<时间>-<PID>/` 或 FPGA 目录：
 
 - `host.log`：宿主 gem5 日志。
 - `board.pc.com_1.device`：guest 串口、启动、NUMA 和应用输出。
-- `fs-result.json`：退出、CPU 切换、指针链结果与 CXL 请求/响应检查。
+- `fs-result.json`：退出、CPU 切换、指针链结果与 THLink 请求/响应检查。
 - `stats.txt`、`config.ini`、`config.json`：统计和实际模型配置。
 
 默认宿主超时为 600 秒，超时视为失败，不当作成功退出。可通过
 `TIMEOUT_SECONDS=1200 bash scripts/test_fs_wsl.sh asic` 调整；无需 sudo。
 没有 KVM 时可显式加 `--boot-cpu ATOMIC`，但本轮未验证该慢速启动路径。
-`CXL_SIZE=8GiB` 可扩大容量；当前短测默认 1 GiB 以控制 WSL 内存压力。
+`THLink_SIZE=8GiB` 可扩大容量；当前短测默认 1 GiB 以控制 WSL 内存压力。
 
 本轮已在 2026-11-19 通过 ASIC 与 FPGA 两种全系统模式，使用 `parsec.img` 和
-`vmlinux`，配置 KVM 启动后切换 Timing CPU，CXL 容量为 1 GiB：
+`vmlinux`，配置 KVM 启动后切换 Timing CPU，THLink 容量为 1 GiB：
 
-| 模式 | `simple_test` 结果 | CXL 控制器请求/响应 |
+| 模式 | `simple_test` 结果 | THLink 控制器请求/响应 |
 | --- | --- | --- |
 | ASIC | PASS，最终索引 36864 | 174,433 / 174,433 |
 | FPGA | PASS，最终索引 36864 | 174,500 / 174,500 |
 
-guest 报告 Linux 6.12.0+、NUMA node 0/1，node 1 识别容量约 1007 MiB；CXL 驱动加载并
-创建 `/dev/cxl_mem0`。结果日志位于各自的 `output/validation/fs-cxl-*/` 目录。
+guest 报告 Linux 6.12.0+、NUMA node 0/1，node 1 识别容量约 1007 MiB；THLink 驱动加载并
+创建 `/dev/THLink_mem0`。结果日志位于各自的 `output/validation/fs-THLink-*/` 目录。
 
-本测试覆盖实际 guest 启动、镜像根文件系统、定制驱动探测、NUMA 绑定及 CXL.mem
+本测试覆盖实际 guest 启动、镜像根文件系统、定制驱动探测、NUMA 绑定及 THLink.mem
 通路。没有运行完整 lmbench/STREAM/PARSEC 套件，不验证 Type 1/2 或 Ruby。
 8 MiB 指针链可能大量命中 96 MiB L3，不能把程序的 cycles/access 直接视为
-纯 CXL 延迟。缩小容量的 DRAM 模板可能输出容量不匹配警告，本轮用于功能短测，
-不能据此做未经校准的硬件性能结论。串口还报告 CXL PCI INT A 未找到；当前 guest
+纯 THLink 延迟。缩小容量的 DRAM 模板可能输出容量不匹配警告，本轮用于功能短测，
+不能据此做未经校准的硬件性能结论。串口还报告 THLink PCI INT A 未找到；当前 guest
 内存测试通过且请求/响应已完成，但本轮不覆盖依赖该设备中断的场景。
 
 ## 镜像的作用及与无镜像测试的区别
@@ -146,7 +146,7 @@ guest 报告 Linux 6.12.0+、NUMA node 0/1，node 1 识别容量约 1007 MiB；C
 `vmlinux` 提供内核：启动、驱动、页表、内存管理、NUMA 和系统调用。
 `parsec.img` 提供虚拟硬盘中的根文件系统：init/systemd、shell、动态库、程序及数据。
 本启动流程由 gem5 直接加载内核，再让内核挂载磁盘中的根分区。
-CPU、缓存、CXL 链路和内存时序仍由 SimCXL 的配置和模型决定，不由磁盘镜像决定。
+CPU、缓存、THLink 链路和内存时序仍由 SimTHLink 的配置和模型决定，不由磁盘镜像决定。
 
 | 对比 | 无镜像测试 | 有镜像的全系统测试 |
 | --- | --- | --- |
@@ -168,13 +168,13 @@ CPU、缓存、CXL 链路和内存时序仍由 SimCXL 的配置和模型决定�
 | 测试 | 实际结果 | 日志 |
 | --- | --- | --- |
 | Hello 原有 SE 样例 | 输出 `Hello world!` 并正常退出 | `output/validation/hello.log` |
-| CXL Type 3 ASIC 参数 | 10,000 次读、5,422 次写，PASS | `output/validation/cxl-asic.log` |
-| CXL Type 3 FPGA 参数 | 10,000 次读、5,581 次写，PASS | `output/validation/cxl-fpga.log` |
+| THLink Type 3 ASIC 参数 | 10,000 次读、5,422 次写，PASS | `output/validation/THLink-asic.log` |
+| THLink Type 3 FPGA 参数 | 10,000 次读、5,581 次写，PASS | `output/validation/THLink-fpga.log` |
 | 完整 Python 单元测试 | 100 项，全部通过，无跳过 | `output/validation/pyunit.log` |
 | X86 C++ 单元测试 | 888 通过、1 跳过、11 原有禁用；0 失败、0 错误 | `output/validation/cpp-units.json` |
 
 C++ 共登记 900 项，889 项进入执行（其中 1 项运行时跳过）。未启用原有的禁用
-案例，也未把跳过或禁用案例记为通过。CXL 测试在第 10,000 次读取完成时结束，
+案例，也未把跳过或禁用案例记为通过。THLink 测试在第 10,000 次读取完成时结束，
 可能仍有在途事务，因此请求/响应累计数不要求相等；读取内容由 MemTest 逐项比对。
 
 ### 本地兼容性修复
@@ -189,5 +189,5 @@ C++ 共登记 900 项，889 项进入执行（其中 1 项运行时跳过）。�
 
 与原始 ZIP 对比的修改记录：`output/validation/local-compatibility.patch`。
 Python 修复前文件备份在 `output/validation/before-pyunit-fix/`，初次失败日志保留为
-`output/validation/pyunit-before-fix.log`。新增配置脚本及 CXL 测试本身位于
-`scripts/` 和 `tests/cxl_tests/`，不包含在该兼容性补丁中。
+`output/validation/pyunit-before-fix.log`。新增配置脚本及 THLink 测试本身位于
+`scripts/` 和 `tests/THLink_tests/`，不包含在该兼容性补丁中。

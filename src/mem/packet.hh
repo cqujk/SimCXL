@@ -149,7 +149,7 @@ class MemCmd
         HTMAbort,
         // Tlb shootdown
         TlbiExtSync,
-        // cxl.mem extended
+        // THLink.mem extended
         /** enum type:it is necessary to align the command item here 
          *  with the attribute item in the .cc file.
          */
@@ -379,7 +379,7 @@ class Packet : public Printable, public Extensible<Packet>
     /// The command field of the packet.
     MemCmd cmd;
 
-    MemCmd cxl_cmd;
+    MemCmd THLink_cmd;
 
     const PacketId id;
 
@@ -1081,9 +1081,9 @@ class Packet : public Printable, public Extensible<Packet>
     }
 
     void
-    makeCXLResponse()
+    makeTHLinkResponse()
     {
-        cxl_cmd = cxl_cmd.responseCommand();
+        THLink_cmd = THLink_cmd.responseCommand();
         this->makeResponse();
     }
 

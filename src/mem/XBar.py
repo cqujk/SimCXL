@@ -234,7 +234,7 @@ class IOXBar(NoncoherentXBar):
     response_latency = 2
 
 
-class CXLMemBar(NoncoherentXBar):
+class THLinkMemBar(NoncoherentXBar):
     # 128-bit crossbar by default
     width = 16
 

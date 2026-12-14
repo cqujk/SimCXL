@@ -55,19 +55,19 @@ if env['CONF']['USE_SIMBRICKS']:
     Source('cur_tick.cc')
     SimObject('EthernetTest.py', sim_objects=['SimBricksEthernetTest'])
     Source('ethernet_test.cc')
-    SimObject('CXLFabric.py', sim_objects=['CXLHostAdapter', 'CXLSwitch',
-        'CXLMemoryDevice'])
-    Source('cxl_transport.cc')
-    Source('cxl_models.cc')
-    SimObject('CXLPbr.py', sim_objects=['CXLPbrHostAdapter',
-        'CXLStaticPbrSwitch', 'CXLPooledMemoryDevice'])
-    Source('cxl_pbr_host.cc')
-    Source('cxl_pbr_switch.cc')
-    Source('cxl_pbr_device.cc')
-    SimObject('CXLFabricTest.py', sim_objects=['SimBricksCXLFabricTest'])
-    Source('cxl_test.cc')
-    SimObject('CXLFabricFrontend.py', sim_objects=['CXLFabricFrontend'])
-    Source('cxl_frontend.cc')
+    SimObject('THLinkFabric.py', sim_objects=['THLinkHostAdapter', 'THLinkSwitch',
+        'THLinkMemoryDevice'])
+    Source('THLink_transport.cc')
+    Source('THLink_models.cc')
+    SimObject('THLinkPbr.py', sim_objects=['THLinkPbrHostAdapter',
+        'THLinkStaticPbrSwitch', 'THLinkPooledMemoryDevice'])
+    Source('THLink_pbr_host.cc')
+    Source('THLink_pbr_switch.cc')
+    Source('THLink_pbr_device.cc')
+    SimObject('THLinkFabricTest.py', sim_objects=['SimBricksTHLinkFabricTest'])
+    Source('THLink_test.cc')
+    SimObject('THLinkFabricFrontend.py', sim_objects=['THLinkFabricFrontend'])
+    Source('THLink_frontend.cc')
 
 DebugFlag('SimBricks')
 DebugFlag('SimBricksSync')

@@ -152,9 +152,9 @@ class MESITwoLevelCacheHierarchy(
             Directory(self.ruby_system.network, cache_line_size, range, port)
             for range, port in board.get_mem_ports()
         ]
-        cxl_mem_ctrl = board.pc.south_bridge.cxl_device
+        THLink_mem_ctrl = board.pc.south_bridge.THLink_device
         self._directory_controllers.append(Directory(self.ruby_system.network, 
-            cache_line_size, cxl_mem_ctrl.cxl_mem_range, cxl_mem_ctrl.cxl_rsp_port))
+            cache_line_size, THLink_mem_ctrl.THLink_mem_range, THLink_mem_ctrl.THLink_rsp_port))
 
         # TODO: Make this prettier: The problem is not being able to proxy
         # the ruby system correctly

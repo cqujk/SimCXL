@@ -36,10 +36,10 @@ configs/dram/lowp_sweep.cfg
 /fs_result
 /full-system-image
 Doxygen.config
-/include/cxl_kvs/viper/build
+/include/THLink_kvs/viper/build
 /accel_result
 typings
-include/cxl_benchmark/lmbench3
+include/THLink_benchmark/lmbench3
 /output
 
 # Local full-system inputs and interrupted downloads

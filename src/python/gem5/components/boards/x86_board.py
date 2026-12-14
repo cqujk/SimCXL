@@ -35,8 +35,8 @@ from m5.objects import (
     AddrRange,
     BaseXBar,
     Bridge,
-    CXLBridge,
-    CXLMemCtrl,
+    THLinkBridge,
+    THLinkMemCtrl,
     CowDiskImage,
     IdeDisk,
     IOXBar,
@@ -80,10 +80,10 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
         processor: AbstractProcessor,
         memory: AbstractMemorySystem,
         cache_hierarchy: AbstractCacheHierarchy,
-        cxl_memory: AbstractMemorySystem,
+        THLink_memory: AbstractMemorySystem,
         is_asic: bool = True,
     ) -> None:
-        self._cxl_memory_ptr = cxl_memory
+        self._THLink_memory_ptr = THLink_memory
         self._is_asic = is_asic
 
         super().__init__(
@@ -92,7 +92,7 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
             memory=memory,
             cache_hierarchy=cache_hierarchy,
         )
-        self.cxl_memory = self._cxl_memory_ptr
+        self.THLink_memory = self._THLink_memory_ptr
 
         if self.get_processor().get_isa() != ISA.X86:
             raise Exception(
@@ -103,8 +103,8 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
     @overrides(AbstractSystemBoard)
     def _setup_board(self) -> None:
         self.pc = Pc()
-        # cxl_device is dynamically initialized and attached
-        self.pc.south_bridge.cxl_device = CXLMemCtrl(pci_func=0, pci_dev=6, pci_bus=0)
+        # THLink_device is dynamically initialized and attached
+        self.pc.south_bridge.THLink_device = THLinkMemCtrl(pci_func=0, pci_dev=6, pci_bus=0)
 
         self.workload = X86FsLinux()
 
@@ -131,25 +131,25 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
         interrupts_address_space_base = 0xA000000000000000
         APIC_range_size = 1 << 12
 
-        # Configure CXL Device
-        cxl_dram = self._cxl_memory_ptr
-        cxl_mem_range = AddrRange(Addr(0x100000000), size=cxl_dram.get_size())
-        cxl_dram.set_memory_range([cxl_mem_range])
-        cxl_mem_ctrl = self.pc.south_bridge.cxl_device
-        cxl_mem_ctrl.connectMemory(cxl_mem_range, cxl_dram)
-        cxl_abstract_mems = []
-        for mc in cxl_dram.get_memory_controllers():
-            cxl_abstract_mems.append(mc.dram)
-        self.memories.extend(cxl_abstract_mems)
+        # Configure THLink Device
+        THLink_dram = self._THLink_memory_ptr
+        THLink_mem_range = AddrRange(Addr(0x100000000), size=THLink_dram.get_size())
+        THLink_dram.set_memory_range([THLink_mem_range])
+        THLink_mem_ctrl = self.pc.south_bridge.THLink_device
+        THLink_mem_ctrl.connectMemory(THLink_mem_range, THLink_dram)
+        THLink_abstract_mems = []
+        for mc in THLink_dram.get_memory_controllers():
+            THLink_abstract_mems.append(mc.dram)
+        self.memories.extend(THLink_abstract_mems)
 
         if self._is_asic:
-            cxl_mem_ctrl.configCXL(Latency("15ns"), 48)
+            THLink_mem_ctrl.configTHLink(Latency("15ns"), 48)
         else:
-            cxl_mem_ctrl.configCXL(Latency("60ns"), 36)
+            THLink_mem_ctrl.configTHLink(Latency("60ns"), 36)
 
         # Setup memory system specific settings.
         if self.get_cache_hierarchy().is_ruby():
-            self.pc.attachIO(self.get_io_bus(), [self.pc.south_bridge.ide.dma, cxl_mem_ctrl.dma])
+            self.pc.attachIO(self.get_io_bus(), [self.pc.south_bridge.ide.dma, THLink_mem_ctrl.dma])
         else:
             # # Constants similar to x86_traits.hh
             IO_address_space_base = 0x8000000000000000
@@ -157,8 +157,8 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
             interrupts_address_space_base = 0xA000000000000000
             APIC_range_size = 1 << 12
 
-            # Configure CXLBridge
-            self.bridge = CXLBridge(bridge_lat="50ns", proto_proc_lat="12ns", req_fifo_depth=128, resp_fifo_depth=128)
+            # Configure THLinkBridge
+            self.bridge = THLinkBridge(bridge_lat="50ns", proto_proc_lat="12ns", req_fifo_depth=128, resp_fifo_depth=128)
             self.bridge.mem_side_port = self.get_io_bus().cpu_side_ports
             self.bridge.cpu_side_port = (
                 self.get_cache_hierarchy().get_mem_side_port()
@@ -170,7 +170,7 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
                     IO_address_space_base, interrupts_address_space_base - 1
                 ),
                 AddrRange(pci_config_address_space_base, Addr.max),
-                cxl_mem_range
+                THLink_mem_range
             ]
 
             self.apicbridge = Bridge(delay="50ns")
@@ -282,7 +282,7 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
         )
 
         entries.append(
-            X86E820Entry(addr=0x100000000, size=f"{cxl_mem_range.size()}B", range_type=20)
+            X86E820Entry(addr=0x100000000, size=f"{THLink_mem_range.size()}B", range_type=20)
         )
 
         self.workload.e820_table.entries = entries
@@ -302,7 +302,7 @@ class X86Board(AbstractSystemBoard, KernelDiskWorkload):
     @overrides(AbstractSystemBoard)
     def get_dma_ports(self) -> Sequence[Port]:
         return [self.pc.south_bridge.ide.dma, self.iobus.mem_side_ports, 
-                self.pc.south_bridge.cxl_device.dma]
+                self.pc.south_bridge.THLink_device.dma]
 
     @overrides(AbstractSystemBoard)
     def has_coherent_io(self) -> bool:

@@ -78,8 +78,8 @@ class SouthBridge(SimObject):
 
     # IDE controller
     ide = X86IdeController(disks=[], pci_func=0, pci_dev=4, pci_bus=0)
-    # CXLDevice
-    # cxl_device = Param.PciDevice(NULL, "CXL Type-1/2/3 Device")
+    # THLinkDevice
+    # THLink_device = Param.PciDevice(NULL, "THLink Type-1/2/3 Device")
 
     def attachIO(self, bus, dma_ports):
         # Route interrupt signals
@@ -103,17 +103,17 @@ class SouthBridge(SimObject):
         self.ide.pio = bus.mem_side_ports
         if dma_ports.count(self.ide.dma) == 0:
             self.ide.dma = bus.cpu_side_ports
-        # Optional PCIe/CXL accelerator devices are dynamically initialized
+        # Optional PCIe/THLink accelerator devices are dynamically initialized
         # and attached by board classes.
         attached_device = getattr(self, 'pcie_device', None)
         if attached_device is None:
-            attached_device = getattr(self, 'cxl_device', None)
+            attached_device = getattr(self, 'THLink_device', None)
         if attached_device is not None:
             attached_device.pio = bus.mem_side_ports
             if dma_ports.count(attached_device.dma) == 0:
                 attached_device.dma = bus.cpu_side_ports
-                if hasattr(attached_device, 'cxl_rsp_port'):
-                    attached_device.cxl_rsp_port = bus.mem_side_ports
+                if hasattr(attached_device, 'THLink_rsp_port'):
+                    attached_device.THLink_rsp_port = bus.mem_side_ports
         self.keyboard.pio = bus.mem_side_ports
         self.pic1.pio = bus.mem_side_ports
         self.pic2.pio = bus.mem_side_ports

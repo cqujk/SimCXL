@@ -1,0 +1,214 @@
+{
+  "validated_at": "2026-11-29T22:36:05.696612+08:00",
+  "branch": "codex/THLink-pbr-static-pooling-v1",
+  "base_commit": "9c67615f5d2cf96f4d11e0348d910d3b0cf68836",
+  "binary": "build/X86/gem5.opt",
+  "binary_sha256": "c7db4e7423dbf898cc8507ab8bad28c1ee560411c9a3f4800497a2563535316f",
+  "scope": "Static private HDM-H pooling, PBR hierarchical routing, no runtime FM, no HDM interleaving, no shared backing or BI",
+  "build": {
+    "command": "JOBS=2 bash scripts/build_simbricks.sh",
+    "passed": true,
+    "log": "output/validation/THLink-pbr/final-build.log"
+  },
+  "protocol_unit": {
+    "command": "g++ -std=c++17 -Wall -Wextra -Werror -Isrc tests/simbricks/THLink_pbr_protocol_test.cc -o output/validation/THLink-pbr/protocol-test && output/validation/THLink-pbr/protocol-test",
+    "passed": true,
+    "checks": 65
+  },
+  "config_unit": {
+    "command": "python3 -m unittest discover -s tests/simbricks -p 'test_THLink_pbr_config.py' -q",
+    "passed": true,
+    "tests": 36
+  },
+  "six_process_matrix": {
+    "cases": [
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/asic-simple/address-verified.json",
+        "case": "asic-simple",
+        "elapsed_seconds": 1.2140343789942563,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/asic-simple/summary.json",
+        "semantic_signature_sha256": "3f615d8bc85f09f17fb45fbba22389be614077c48e281305cc4fd25dc449f0ce",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/fpga-simple/address-verified.json",
+        "asic_fpga_first_response_delta_ps": {
+          "hostA": 90000,
+          "hostB": 90000
+        },
+        "case": "fpga-simple",
+        "elapsed_seconds": 1.0408225880237296,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/fpga-simple/summary.json",
+        "semantic_signature_sha256": "0baa3b961ed6e9b4b9a9786074b9118c75b6506ae049a504a3448411adc2a744",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/depth-one/address-verified.json",
+        "case": "depth-one",
+        "elapsed_seconds": 1.0286923209787346,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/depth-one/summary.json",
+        "semantic_signature_sha256": "0bad80d9837fbf27b573eb6b3bf5c71510d71d544d70afffb19e8e1ccf01566c",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/native-pressure/address-verified.json",
+        "case": "native-pressure",
+        "elapsed_seconds": 0.9396098739816807,
+        "native_backend_rejections": 36,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/native-pressure/summary.json",
+        "semantic_signature_sha256": "4310fd710d772763d84601400059880aa8eb930e643dfc93b8d61328f2a49d25",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/asic-ddr/address-verified.json",
+        "case": "asic-ddr",
+        "elapsed_seconds": 0.9388763340539299,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/asic-ddr/summary.json",
+        "semantic_signature_sha256": "7e3fa553158c84fd8ea8cab089efd86827797f612b807b82a7070ffb16abb5b1",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/dpa-skip/address-verified.json",
+        "case": "dpa-skip",
+        "elapsed_seconds": 0.9006715529831126,
+        "nonzero_skip_requests_checked": 17,
+        "report": "output/validation/THLink-pbr-matrix/dpa-skip/summary.json",
+        "semantic_signature_sha256": "c4a2048e1dba325f2cfa312c9794ce791e1bd77aa3c175b3892ba7c177325f7d",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/late-start/address-verified.json",
+        "case": "late-start",
+        "elapsed_seconds": 1.1590359529946,
+        "matches_asic_simple_virtual_semantics": true,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/late-start/summary.json",
+        "semantic_signature_sha256": "3f615d8bc85f09f17fb45fbba22389be614077c48e281305cc4fd25dc449f0ce",
+        "verified": true
+      },
+      {
+        "address_report": "output/validation/THLink-pbr-matrix/wall-pause/address-verified.json",
+        "case": "wall-pause",
+        "elapsed_seconds": 1.1456207470037043,
+        "matches_asic_simple_virtual_semantics": true,
+        "nonzero_skip_requests_checked": 0,
+        "report": "output/validation/THLink-pbr-matrix/wall-pause/summary.json",
+        "semantic_signature_sha256": "3f615d8bc85f09f17fb45fbba22389be614077c48e281305cc4fd25dc449f0ce",
+        "verified": true
+      },
+      {
+        "case": "negative-switch-decode",
+        "elapsed_seconds": 0.9310293539892882,
+        "report": "output/validation/THLink-pbr-matrix/negative-switch-decode/negative-verified.json",
+        "verified": true
+      },
+      {
+        "case": "negative-device-decode",
+        "elapsed_seconds": 0.9483566200360656,
+        "report": "output/validation/THLink-pbr-matrix/negative-device-decode/negative-verified.json",
+        "verified": true
+      }
+    ],
+    "gem5": "build/X86/gem5.opt",
+    "quick": false,
+    "selected_cases": [
+      "asic-simple",
+      "fpga-simple",
+      "depth-one",
+      "native-pressure",
+      "asic-ddr",
+      "dpa-skip",
+      "late-start",
+      "wall-pause",
+      "negative-switch-decode",
+      "negative-device-decode"
+    ],
+    "stop_tick": 50000000,
+    "transactions": 16,
+    "verified": true
+  },
+  "seven_process_transit": {
+    "passed": true,
+    "process_count": 7,
+    "report": "output/validation/THLink-pbr-transit/transit/transit-verified.json",
+    "evidence": {
+      "binding_count": 0,
+      "decoder_count": 0,
+      "model_process_count": 7,
+      "request_headers_preserved": 32,
+      "response_headers_preserved": 32,
+      "verified": true
+    }
+  },
+  "partial_access": {
+    "passed": true,
+    "access_size": 8,
+    "process_count": 6,
+    "report": "output/validation/THLink-pbr/partial-8B/summary.json"
+  },
+  "legacy_v1": {
+    "passed": true,
+    "cases": [
+      {
+        "depth": 2,
+        "ring_entries": 16,
+        "case": "baseline",
+        "sync_interval_ps": 10000,
+        "verified": true,
+        "device_backend": "simple",
+        "native_mode": null,
+        "native_media": null,
+        "initial_exact_timing_checked": true
+      },
+      {
+        "depth": 1,
+        "ring_entries": 12,
+        "case": "baseline",
+        "sync_interval_ps": 10000,
+        "verified": true,
+        "device_backend": "simple",
+        "native_mode": null,
+        "native_media": null,
+        "initial_exact_timing_checked": false
+      },
+      {
+        "fault": "wrong-host",
+        "rejected_by": "switch",
+        "diagnostic": "invalid request on upstream port 0",
+        "verified": true
+      },
+      {
+        "fault": "outside-window",
+        "rejected_by": "host0",
+        "diagnostic": "outside THLink window or larger than 64B",
+        "verified": true
+      },
+      {
+        "fault": "undersized-sync-lookahead-ring",
+        "link_latency_ps": 1000000,
+        "sync_interval_ps": 1,
+        "ring_entries": 16,
+        "minimum_ring_entries": 1000015,
+        "diagnostic": "ring_entries must be >= 1000015 (credits plus SYNC lookahead)",
+        "verified": true
+      }
+    ],
+    "report": "output/validation/THLink-pbr/legacy-regression/summary.json"
+  },
+  "linux_host_frontend": {
+    "optional_pbr_adapter": true,
+    "python_and_cli_checked": true,
+    "dual_linux_boot_validated": false
+  },
+  "limitations": [
+    "One underfilled semantic 256B flit per message; not bit-accurate slot packing/CRC/FEC/replay",
+    "Test host processes use gem5 timing sources, without CPUs or Linux guests",
+    "Common per-link timing/queue geometry in this version",
+    "Original Type-3 backend power-of-two total-capacity constraint retained"
+  ]
+}

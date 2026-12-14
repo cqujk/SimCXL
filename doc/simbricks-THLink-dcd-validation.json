@@ -1,0 +1,319 @@
+{
+  "THLink-dcd-fs": {
+    "scope": "dcd-fm-packed-flit-linux-pool-shared",
+    "passed": true,
+    "boot_cpu": "kvm",
+    "roi_cpu": "TimingSimpleCPU",
+    "rounds": 8,
+    "kernel_sha256": "c57dd3bc07cb62488579f294ed07da9e7025e97cab8302c163158c6b1317b61f",
+    "guest_sha256": "97fba5cedda45a98d56289f890573d336a3fc72374947e67816ec384f8a7e8d4",
+    "returncodes": {
+      "fm": 0,
+      "hostA": 0,
+      "hostB": 0,
+      "mem1": 0,
+      "mem2": 0,
+      "switch1": 0,
+      "switch2": 0
+    },
+    "reuse_checked": true,
+    "packing": {
+      "actual_flits_received": 2906,
+      "actual_flits_sent": 2906,
+      "carry_flits": 0,
+      "multi_message_evidence": true,
+      "packed_messages": 3981,
+      "slot_data": 5484,
+      "slot_occupied": 9437
+    },
+    "fm": {
+      "bytes_in_use": {
+        "mem1": 0,
+        "mem2": 0
+      },
+      "counts": {
+        "accept": 8,
+        "adding": 8,
+        "cancel": 2,
+        "offer": 10,
+        "reject": 2,
+        "release": 8,
+        "releasing": 8
+      },
+      "grants": [],
+      "peak_reserved_bytes": {
+        "mem1": 32768,
+        "mem2": 8192
+      },
+      "pending": 0
+    },
+    "shared_dcoh": {
+      "bi_inflight": 0,
+      "birsp_received": 135,
+      "bisnp_sent": 135,
+      "coherent_requests": 143,
+      "conflicts": 21,
+      "directory_entries": 0,
+      "exclusive_grants": 143,
+      "line_waits": 42,
+      "writebacks_during_bi": 24
+    },
+    "device_counters": {
+      "mem1": {
+        "access_errors": 0,
+        "backend_requests": 402,
+        "backend_responses": 402,
+        "dc_adds": 4,
+        "dc_extents": 0,
+        "dc_hits": 402,
+        "dc_reclaims": 4,
+        "dc_releases": 4,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      },
+      "mem2": {
+        "access_errors": 0,
+        "backend_requests": 168,
+        "backend_responses": 168,
+        "dc_adds": 4,
+        "dc_extents": 0,
+        "dc_hits": 168,
+        "dc_reclaims": 3,
+        "dc_releases": 4,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      }
+    },
+    "source": "output/validation/THLink-dcd-fs/summary.json"
+  },
+  "THLink-dcd-fs-pressure": {
+    "scope": "dcd-fm-packed-flit-linux-pool-shared",
+    "passed": true,
+    "boot_cpu": "kvm",
+    "roi_cpu": "TimingSimpleCPU",
+    "rounds": 4,
+    "kernel_sha256": "c57dd3bc07cb62488579f294ed07da9e7025e97cab8302c163158c6b1317b61f",
+    "guest_sha256": "fd500e2c327c29d7839a01faccb925b70e8936fd259b5581ef02081423528ae4",
+    "returncodes": {
+      "fm": 0,
+      "hostA": 0,
+      "hostB": 0,
+      "mem1": 0,
+      "mem2": 0,
+      "switch1": 0,
+      "switch2": 0
+    },
+    "pressure_checked": true,
+    "reuse_checked": true,
+    "packing": {
+      "actual_flits_received": 2660,
+      "actual_flits_sent": 2660,
+      "carry_flits": 0,
+      "multi_message_evidence": true,
+      "packed_messages": 3327,
+      "slot_data": 5400,
+      "slot_occupied": 8715
+    },
+    "fm": {
+      "bytes_in_use": {
+        "mem1": 0,
+        "mem2": 0
+      },
+      "counts": {
+        "accept": 9,
+        "adding": 9,
+        "cancel": 2,
+        "offer": 11,
+        "reject": 3,
+        "release": 9,
+        "releasing": 9
+      },
+      "grants": [],
+      "peak_reserved_bytes": {
+        "mem1": 32768,
+        "mem2": 8192
+      },
+      "pending": 0
+    },
+    "shared_dcoh": {
+      "bi_inflight": 0,
+      "birsp_received": 67,
+      "bisnp_sent": 67,
+      "coherent_requests": 75,
+      "conflicts": 5,
+      "directory_entries": 0,
+      "exclusive_grants": 75,
+      "line_waits": 22,
+      "writebacks_during_bi": 15
+    },
+    "device_counters": {
+      "mem1": {
+        "access_errors": 0,
+        "backend_requests": 531,
+        "backend_responses": 531,
+        "dc_adds": 5,
+        "dc_extents": 0,
+        "dc_hits": 531,
+        "dc_reclaims": 5,
+        "dc_releases": 5,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      },
+      "mem2": {
+        "access_errors": 0,
+        "backend_requests": 91,
+        "backend_responses": 91,
+        "dc_adds": 4,
+        "dc_extents": 0,
+        "dc_hits": 91,
+        "dc_reclaims": 3,
+        "dc_releases": 4,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      }
+    },
+    "source": "output/validation/THLink-dcd-fs-pressure/summary.json"
+  },
+  "THLink-dcd-fs-simple64k": {
+    "scope": "dcd-fm-packed-flit-linux-pool-shared",
+    "passed": true,
+    "boot_cpu": "kvm",
+    "roi_cpu": "TimingSimpleCPU",
+    "rounds": 2,
+    "kernel_sha256": "c57dd3bc07cb62488579f294ed07da9e7025e97cab8302c163158c6b1317b61f",
+    "guest_sha256": "97fba5cedda45a98d56289f890573d336a3fc72374947e67816ec384f8a7e8d4",
+    "returncodes": {
+      "fm": 0,
+      "hostA": 0,
+      "hostB": 0,
+      "mem1": 0,
+      "mem2": 0,
+      "switch1": 0,
+      "switch2": 0
+    },
+    "reuse_checked": true,
+    "packing": {
+      "actual_flits_received": 707,
+      "actual_flits_sent": 707,
+      "carry_flits": 82,
+      "multi_message_evidence": true,
+      "packed_messages": 1872,
+      "slot_data": 3336,
+      "slot_occupied": 4850
+    },
+    "fm": {
+      "bytes_in_use": {
+        "mem1": 0,
+        "mem2": 0
+      },
+      "counts": {
+        "accept": 8,
+        "adding": 8,
+        "cancel": 2,
+        "offer": 10,
+        "reject": 2,
+        "release": 8,
+        "releasing": 8
+      },
+      "grants": [],
+      "peak_reserved_bytes": {
+        "mem1": 131072,
+        "mem2": 131072
+      },
+      "pending": 0
+    },
+    "shared_dcoh": {
+      "bi_inflight": 0,
+      "birsp_received": 20,
+      "bisnp_sent": 20,
+      "coherent_requests": 28,
+      "conflicts": 1,
+      "directory_entries": 0,
+      "exclusive_grants": 28,
+      "line_waits": 5,
+      "writebacks_during_bi": 6
+    },
+    "device_counters": {
+      "mem1": {
+        "access_errors": 0,
+        "backend_requests": 363,
+        "backend_responses": 363,
+        "dc_adds": 4,
+        "dc_extents": 0,
+        "dc_hits": 363,
+        "dc_reclaims": 4,
+        "dc_releases": 4,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      },
+      "mem2": {
+        "access_errors": 0,
+        "backend_requests": 35,
+        "backend_responses": 35,
+        "dc_adds": 4,
+        "dc_extents": 0,
+        "dc_hits": 35,
+        "dc_reclaims": 3,
+        "dc_releases": 4,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      }
+    },
+    "source": "output/validation/THLink-dcd-fs-simple64k/summary.json"
+  },
+  "THLink-dcd-static-regression": {
+    "scope": "static-pool-and-hardware-coherent-shared-fullsystem",
+    "passed": true,
+    "boot_cpu": "kvm",
+    "roi_cpu": "TimingSimpleCPU",
+    "rounds": 2,
+    "kernel_sha256": "17275045a70b0ce7789ffe0f2587c1ce83e6b0e3a9b9e41db59838d2a70b9bb4",
+    "guest_sha256": "fb373e468a2d7f781ca610189ff6054e41eeac15c823932eab76ae58fbb70a66",
+    "returncodes": {
+      "hostA": 0,
+      "hostB": 0,
+      "mem1": 0,
+      "mem2": 0,
+      "switch1": 0,
+      "switch2": 0
+    },
+    "shared_dcoh": {
+      "bi_inflight": 0,
+      "birsp_received": 19,
+      "bisnp_sent": 19,
+      "coherent_requests": 26,
+      "conflicts": 0,
+      "directory_entries": 7,
+      "exclusive_grants": 26,
+      "line_waits": 3,
+      "writebacks_during_bi": 6
+    },
+    "device_counters": {
+      "mem1": {
+        "access_errors": 0,
+        "backend_requests": 358,
+        "backend_responses": 358,
+        "dc_adds": 0,
+        "dc_extents": 0,
+        "dc_hits": 0,
+        "dc_reclaims": 0,
+        "dc_releases": 0,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      },
+      "mem2": {
+        "access_errors": 0,
+        "backend_requests": 32,
+        "backend_responses": 32,
+        "dc_adds": 0,
+        "dc_extents": 0,
+        "dc_hits": 0,
+        "dc_reclaims": 0,
+        "dc_releases": 0,
+        "dc_valid_lines": 0,
+        "decode_errors": 0
+      }
+    },
+    "source": "output/validation/THLink-dcd-static-regression/summary.json"
+  }
+}

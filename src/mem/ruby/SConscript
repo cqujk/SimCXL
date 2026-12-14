@@ -63,7 +63,7 @@ DebugFlag('RubyPrefetcher')
 DebugFlag('RubyQueue')
 DebugFlag('RubySequencer')
 DebugFlag('RubySlicc')
-DebugFlag('RubyCXL')
+DebugFlag('RubyTHLink')
 DebugFlag('RubySystem')
 DebugFlag('RubyTester')
 DebugFlag('RubyStats')
@@ -72,7 +72,7 @@ DebugFlag('RubyProtocol')
 DebugFlag('RubyHitMiss')
 
 CompoundFlag('Ruby', [ 'RubyQueue', 'RubyNetwork', 'RubyTester',
-    'RubyGenerated', 'RubySlicc', 'RubyCXL', 'RubySystem', 'RubyCache',
+    'RubyGenerated', 'RubySlicc', 'RubyTHLink', 'RubySystem', 'RubyCache',
     'RubyDma', 'RubyPort', 'RubySequencer', 'RubyCacheTrace',
     'RubyPrefetcher', 'RubyProtocol', 'RubyHitMiss'])
 

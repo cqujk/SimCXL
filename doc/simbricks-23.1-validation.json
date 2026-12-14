@@ -90,7 +90,7 @@
       "passed": true,
       "log": "output/validation/simbricks-port/memory.log"
     },
-    "cxl-asic": {
+    "THLink-asic": {
       "passed": true,
       "tick": 154394000,
       "counts": {
@@ -102,9 +102,9 @@
         "writes": 5422
       },
       "baseline_identical": true,
-      "log": "output/validation/simbricks-port/cxl-asic.log"
+      "log": "output/validation/simbricks-port/THLink-asic.log"
     },
-    "cxl-fpga": {
+    "THLink-fpga": {
       "passed": true,
       "tick": 156074000,
       "counts": {
@@ -116,13 +116,13 @@
         "writes": 5581
       },
       "baseline_identical": true,
-      "log": "output/validation/simbricks-port/cxl-fpga.log"
+      "log": "output/validation/simbricks-port/THLink-fpga.log"
     },
-    "cxl-single-full-system": {
+    "THLink-single-full-system": {
       "boot_cpu": "KVM",
       "test_cpu": "TIMING",
       "is_asic": true,
-      "cxl_size": "1GiB",
+      "THLink_size": "1GiB",
       "cause": "m5_exit instruction encountered",
       "tick": 10565671978681,
       "exits": 2,
@@ -134,10 +134,10 @@
       "guest_pass_marker": true,
       "final_index": 36864,
       "expected_final_index": 36864,
-      "guest_cxl_driver_loaded": true,
-      "guest_cxl_node_present": true,
+      "guest_THLink_driver_loaded": true,
+      "guest_THLink_node_present": true,
       "passed": true,
-      "log": "output/validation/simbricks-port/fs-cxl-asic-final-driver.log"
+      "log": "output/validation/simbricks-port/fs-THLink-asic-final-driver.log"
     },
     "linux-pair-default": {
       "passed": true,
@@ -159,15 +159,15 @@
           "guest_ready": true,
           "guest_arp_pass": true,
           "guest_ping_pass": true,
-          "cxl_node_present": true,
-          "cxl_driver_loaded": true,
-          "cxl_smoke_requested": false,
-          "cxl_smoke_pass": false,
-          "cxl_final_index": null,
+          "THLink_node_present": true,
+          "THLink_driver_loaded": true,
+          "THLink_smoke_requested": false,
+          "THLink_smoke_pass": false,
+          "THLink_final_index": null,
           "nic_tx_packets": 10,
           "nic_rx_packets": 10,
           "nic_posted_interrupts": 33,
-          "cxl_functional_only": true,
+          "THLink_functional_only": true,
           "ready_barrier_completed": true,
           "barrier_completed": true,
           "passed": true
@@ -180,15 +180,15 @@
           "guest_ready": true,
           "guest_arp_pass": true,
           "guest_ping_pass": true,
-          "cxl_node_present": true,
-          "cxl_driver_loaded": true,
-          "cxl_smoke_requested": false,
-          "cxl_smoke_pass": false,
-          "cxl_final_index": null,
+          "THLink_node_present": true,
+          "THLink_driver_loaded": true,
+          "THLink_smoke_requested": false,
+          "THLink_smoke_pass": false,
+          "THLink_final_index": null,
           "nic_tx_packets": 5,
           "nic_rx_packets": 5,
           "nic_posted_interrupts": 18,
-          "cxl_functional_only": true,
+          "THLink_functional_only": true,
           "ready_barrier_completed": true,
           "barrier_completed": true,
           "passed": true
@@ -196,7 +196,7 @@
       ],
       "result": "output/validation/simbricks-port/fs-two-node-default/result.json"
     },
-    "linux-pair-cxl-smoke": {
+    "linux-pair-THLink-smoke": {
       "passed": true,
       "cpu": "KVM",
       "synchronized": false,
@@ -216,15 +216,15 @@
           "guest_ready": true,
           "guest_arp_pass": true,
           "guest_ping_pass": true,
-          "cxl_node_present": true,
-          "cxl_driver_loaded": true,
-          "cxl_smoke_requested": true,
-          "cxl_smoke_pass": true,
-          "cxl_final_index": 36864,
+          "THLink_node_present": true,
+          "THLink_driver_loaded": true,
+          "THLink_smoke_requested": true,
+          "THLink_smoke_pass": true,
+          "THLink_final_index": 36864,
           "nic_tx_packets": 7,
           "nic_rx_packets": 7,
           "nic_posted_interrupts": 24,
-          "cxl_functional_only": true,
+          "THLink_functional_only": true,
           "ready_barrier_completed": true,
           "barrier_completed": true,
           "passed": true
@@ -237,15 +237,15 @@
           "guest_ready": true,
           "guest_arp_pass": true,
           "guest_ping_pass": true,
-          "cxl_node_present": true,
-          "cxl_driver_loaded": true,
-          "cxl_smoke_requested": true,
-          "cxl_smoke_pass": true,
-          "cxl_final_index": 36864,
+          "THLink_node_present": true,
+          "THLink_driver_loaded": true,
+          "THLink_smoke_requested": true,
+          "THLink_smoke_pass": true,
+          "THLink_final_index": 36864,
           "nic_tx_packets": 7,
           "nic_rx_packets": 7,
           "nic_posted_interrupts": 24,
-          "cxl_functional_only": true,
+          "THLink_functional_only": true,
           "ready_barrier_completed": true,
           "barrier_completed": true,
           "passed": true
@@ -259,6 +259,6 @@
     "synchronized Linux full-system boot",
     "checkpoint restore",
     "three or more Linux full-system nodes",
-    "distributed CXL coherence"
+    "distributed THLink coherence"
   ]
 }

@@ -43,4 +43,4 @@ class CoherenceProtocol(Enum):
     MI_EXAMPLE = 9
     GPU_VIPER = 10
     CHI = 11
-    CXL_MESI_TWO_LEVEL = 12
+    THLink_MESI_TWO_LEVEL = 12

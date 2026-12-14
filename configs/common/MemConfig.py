@@ -285,6 +285,6 @@ def config_mem(options, system):
 
     subsystem.mem_ctrls = mem_ctrls
 
-def config_cxl(options, system):
+def config_THLink(options, system):
 
-    system.pc.south_bridge.cxl_mem_ctrl.BAR0.size = options.cxl_mem_size
+    system.pc.south_bridge.THLink_mem_ctrl.BAR0.size = options.THLink_mem_size

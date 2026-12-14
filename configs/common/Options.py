@@ -691,48 +691,48 @@ def addCommonOptions(parser, default_isa: Optional[ISA] = None):
         help="Override vendor string returned by CPUID instruction in X86.",
     )
 
-    # CXL options
+    # THLink options
     parser.add_argument(
-        "--cxl-mem-size",
+        "--THLink-mem-size",
         action="store",
         type=str,
         default="2GB",
-        help="Specify the CXL Device memory size",
+        help="Specify the THLink Device memory size",
     )
     # parser.add_argument(
-    #     "--cxl-mem-lat",
+    #     "--THLink-mem-lat",
     #     action="store",
     #     type=str,
     #     default="60ns",
-    #     help="Delay in accessing CXL device backend storage media",
+    #     help="Delay in accessing THLink device backend storage media",
     # )
     # parser.add_argument(
-    #     "--cxl-proto-parsing",
+    #     "--THLink-proto-parsing",
     #     action="store",
     #     type=str,
     #     default="90ns",
-    #     help="The delay of CXL device controller parsing CXL protocol",
+    #     help="The delay of THLink device controller parsing THLink protocol",
     # )
     # parser.add_argument(
-    #     "--cxl-proto-processing",
+    #     "--THLink-proto-processing",
     #     action="store",
     #     type=str,
     #     default="40ns",
-    #     help="The delay of processing the CXL protocol package in Bridge",
+    #     help="The delay of processing the THLink protocol package in Bridge",
     # )
     # parser.add_argument(
-    #     "--cxl-req-fifo",
+    #     "--THLink-req-fifo",
     #     action="store",
     #     type=int,
     #     default=48,
-    #     help="The depth of the CXL packet request queue in Bridge",
+    #     help="The depth of the THLink packet request queue in Bridge",
     # )
     # parser.add_argument(
-    #     "--cxl-resp-fifo",
+    #     "--THLink-resp-fifo",
     #     action="store",
     #     type=int,
     #     default=48,
-    #     help="The depth of the CXL packet response queue in Bridge",
+    #     help="The depth of the THLink packet response queue in Bridge",
     # )
 
 

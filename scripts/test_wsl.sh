@@ -16,17 +16,17 @@ python3 scripts/prepare_pyunit_resources.py 2>&1 | tee "$out/fixtures.log"
 grep -q "Hello world!" "$out/hello.log"
 grep -q "exiting with last active thread context" "$out/hello.log"
 
-"$gem5" -d "$out/cxl-asic" tests/cxl_tests/type3_smoke.py \
-    2>&1 | tee "$out/cxl-asic.log"
-grep -q "PASS" "$out/cxl-asic.log"
+"$gem5" -d "$out/THLink-asic" tests/THLink_tests/type3_smoke.py \
+    2>&1 | tee "$out/THLink-asic.log"
+grep -q "PASS" "$out/THLink-asic.log"
 
-"$gem5" -d "$out/cxl-fpga" tests/cxl_tests/type3_smoke.py --is-asic False \
-    2>&1 | tee "$out/cxl-fpga.log"
-grep -q "PASS" "$out/cxl-fpga.log"
+"$gem5" -d "$out/THLink-fpga" tests/THLink_tests/type3_smoke.py --is-asic False \
+    2>&1 | tee "$out/THLink-fpga.log"
+grep -q "PASS" "$out/THLink-fpga.log"
 
 (
     cd tests
     "$gem5" -d "$out/pyunit" run_pyunit.py
 ) 2>&1 | tee "$out/pyunit.log"
 
-echo "PASS: Hello, CXL ASIC/FPGA, and the complete Python unit suite."
+echo "PASS: Hello, THLink ASIC/FPGA, and the complete Python unit suite."

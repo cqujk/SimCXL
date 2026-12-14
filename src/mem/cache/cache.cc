@@ -45,7 +45,7 @@
  */
 
 #include "mem/cache/cache.hh"
-#include "mem/cxl_snoop.hh"
+#include "mem/THLink_snoop.hh"
 
 #include <cassert>
 
@@ -728,7 +728,7 @@ Cache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt, CacheBlk *blk)
     MSHR::TargetList targets = mshr->extractServiceableTargets(pkt);
     for (auto &target: targets) {
         Packet *tgt_pkt = target.pkt;
-        CxlSnoopTargetCompletion cxlCompletion(tgt_pkt->req);
+        THLinkSnoopTargetCompletion THLinkCompletion(tgt_pkt->req);
         switch (target.source) {
           case MSHR::Target::FromCPU:
             from_core = true;
@@ -931,9 +931,9 @@ Cache::serviceMSHRTargets(MSHR *mshr, const PacketPtr pkt, CacheBlk *blk)
                    mshr->hasPostInvalidate());
             {
                 // Clean deferred probes do not produce a data response. The
-                // CXL adapter still needs to know that invalidation reached
+                // THLink adapter still needs to know that invalidation reached
                 // this transient and any snoops it forwarded upstream.
-                auto tracking = tgt_pkt->req->getExtension<CxlSnoopTracking>();
+                auto tracking = tgt_pkt->req->getExtension<THLinkSnoopTracking>();
                 handleSnoop(tgt_pkt, blk, true, true, mshr->hasPostInvalidate());
                 if (tracking) {
                     assert(tracking->progress->deferred);

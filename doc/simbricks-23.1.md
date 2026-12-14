@@ -1,7 +1,7 @@
-# SimCXL / SimBricks：gem5 23.1 适配
+# SimTHLink / SimBricks：gem5 23.1 适配
 
-本分支保留 SimCXL 的 gem5 **23.1.0.0**，移植对应版本的官方 SimBricks
-Ethernet、PCIe 和 memory 适配器。没有将 SimCXL 升级到 gem5 25.1。
+本分支保留 SimTHLink 的 gem5 **23.1.0.0**，移植对应版本的官方 SimBricks
+Ethernet、PCIe 和 memory 适配器。没有将 SimTHLink 升级到 gem5 25.1。
 
 ## 来源和本地改动
 
@@ -17,7 +17,7 @@ Ethernet、PCIe 和 memory 适配器。没有将 SimCXL 升级到 gem5 25.1。
 - 给 `PioDevice` 增加可覆盖的 `getPioPort()`，使外部 PCI 设备可以异步响应
   PIO。默认实现仍返回原有 `pioPort`。
 - 补齐旧版 PCI 配置空间对 MSI/MSI-X 的支持和 BAR/端口通知。
-  保留 SimCXL 自定义的 DMA 实现，没有覆盖 `dma_device.hh/.cc`。
+  保留 SimTHLink 自定义的 DMA 实现，没有覆盖 `dma_device.hh/.cc`。
 - 修复上游初始化代码只扫描 `poll()` 返回的就绪数量而漏掉后续描述符的问题，
   并在 `EINTR` 后重试。
 - 处理当前 SimBricks 库的 peer `TERMINATE` 消息，停止重新调度已终止的接口。
@@ -39,7 +39,7 @@ Ethernet、PCIe 和 memory 适配器。没有将 SimCXL 升级到 gem5 25.1。
 `81ac152c278d2afbcda65d79295df1466cb041bc`，版本 0.6.0。
 
 ```bash
-cd /home/jiake/project/SimCXL-main
+cd /home/jiake/project/SimTHLink-main
 SIMBRICKS_ROOT=/home/jiake/project/simbricks JOBS=2 bash scripts/build_simbricks.sh
 ```
 
@@ -48,14 +48,14 @@ SIMBRICKS_ROOT=/home/jiake/project/simbricks JOBS=2 bash scripts/build_simbricks
 系统安装该链接器。构建日志在 `output/validation/simbricks-port/build.log`。
 后续增量构建也使用此脚本，以保持头文件和库的搜索路径一致。
 
-## 两个完整 Linux / SimCXL 节点
+## 两个完整 Linux / SimTHLink 节点
 
 ```bash
-python3 scripts/run_simbricks_fs.py --cxl-smoke --timeout 600
+python3 scripts/run_simbricks_fs.py --THLink-smoke --timeout 600
 ```
 
 默认使用本目录的 `vmlinux` 和 `parsec.img`，启动两个独立 gem5 进程。
-每个实例具有 512 MiB 本地 DRAM、128 MiB 本地 Type-3 CXL 内存和 e1000
+每个实例具有 512 MiB 本地 DRAM、128 MiB 本地 Type-3 THLink 内存和 e1000
 网卡，分别使用 MAC `02:00:00:00:00:01/02` 和 IP `192.0.2.1/2`。
 拓扑为：
 
@@ -65,8 +65,8 @@ gem5 A: Linux — e1000 — SimBricksEthernet
 gem5 B: Linux — e1000 — SimBricksEthernet
 ```
 
-脚本验证双方 NIC 枚举、CXL 驱动/NUMA 节点、ARP 对端 MAC 和 ICMP 回复。
-`--cxl-smoke` 还在每个节点的 CXL NUMA 节点运行镜像中的
+脚本验证双方 NIC 枚举、THLink 驱动/NUMA 节点、ARP 对端 MAC 和 ICMP 回复。
+`--THLink-smoke` 还在每个节点的 THLink NUMA 节点运行镜像中的
 `/home/test_code/simple_test`，检查最终索引 36864。
 两个实例分别使用独立的 COW 磁盘覆盖层，原始镜像只读。
 输出目录的 `result.json` 是总结果；每个 `node*/` 中包含
@@ -131,22 +131,22 @@ python3 tests/simbricks/multi_ethernet_runner.py --gem5 build/X86/gem5.opt
 每个场景的三条链路共发送并验证 42 帧；此拓扑验证多节点接口与同步，
 不提供 IP 路由或多节点 Linux 配置。
 
-### 原有 CXL 路径
+### 原有 THLink 路径
 
 ```bash
-build/X86/gem5.opt -d output/validation/simbricks-port/cxl-asic tests/cxl_tests/type3_smoke.py
-build/X86/gem5.opt -d output/validation/simbricks-port/cxl-fpga tests/cxl_tests/type3_smoke.py --is-asic False
+build/X86/gem5.opt -d output/validation/simbricks-port/THLink-asic tests/THLink_tests/type3_smoke.py
+build/X86/gem5.opt -d output/validation/simbricks-port/THLink-fpga tests/THLink_tests/type3_smoke.py --is-asic False
 ```
 
 应与移植前二进制的相同测试比较退出 tick、读写数据检查和桥/控制器计数。
-该回归不依赖 SimBricks peer，检测对原有 SimCXL 路径的影响。
+该回归不依赖 SimBricks peer，检测对原有 SimTHLink 路径的影响。
 
 ## 范围
 
-通过 Ethernet 连接后的两个节点各自保有本地 CXL 设备。此移植没有定义
-跨主机的 CXL.cache、一致性/目录协议或 SimCXL 自定义 `cxl_cmd` 消息。
+通过 Ethernet 连接后的两个节点各自保有本地 THLink 设备。此移植没有定义
+跨主机的 THLink.cache、一致性/目录协议或 SimTHLink 自定义 `THLink_cmd` 消息。
 `SimBricksMem` 提供普通的远程内存请求/完成语义，不能直接等同于完整
-CXL 协议。PCIe 适配器是否经过运行验证另见测试记录，不能仅凭编译通过
+THLink 协议。PCIe 适配器是否经过运行验证另见测试记录，不能仅凭编译通过
 宣称 DMA、MSI 和 MSI-X 全部正确。checkpoint 恢复及三个或更多完整
 Linux 节点尚未验证；三进程协议测试覆盖接口握手、时间和数据，不启动 Linux。
 
@@ -154,14 +154,14 @@ Linux 节点尚未验证；三进程协议测试覆盖接口握手、时间和�
 
 以下为初始适配阶段的历史记录。当前 `origin` 已按后续要求更新为
 `https://github.com/cqujk/SimCXL.git`；初版和原生 Type-3 迭代的分支状态见
-[后续迭代说明](simbricks-cxl-native-type3.md)。上传按用户要求暂缓。
+[后续迭代说明](simbricks-THLink-native-type3.md)。上传按用户要求暂缓。
 
-原本的 `SimCXL-main` 是未初始化 Git 的本地源码目录。按要求添加了
+原本的 `SimTHLink-main` 是未初始化 Git 的本地源码目录。按要求添加了
 `origin=https://github.com/cqujk/CXLSIM.git`；远程 `main` 实际是 SimBricks
-源码，其树与本地 SimCXL 不同。因此将本地源码保存为独立根提交
-`c8f06eac`（`codex/simcxl-local-baseline`），再从它创建
+源码，其树与本地 SimTHLink 不同。因此将本地源码保存为独立根提交
+`c8f06eac`（`codex/simTHLink-local-baseline`），再从它创建
 `codex/simbricks-gem5-23.1`。远程历史通过 `origin/main` 保留。
-这两个历史没有共同祖先，合并/发 PR 前需要决定远程是否要以 SimCXL
+这两个历史没有共同祖先，合并/发 PR 前需要决定远程是否要以 SimTHLink
 作为新的目录或新的基线。本次不执行 push 或覆盖远程分支。
 
 ## 本机验证记录
@@ -175,11 +175,11 @@ Git 忽略的 `output/`。验证记录另存于 `doc/simbricks-23.1-validation.j
 | 双进程同步 Ethernet | 6 个场景全部通过；共 84 帧，逐字节、顺序及准确到达 tick 检查通过 |
 | 三进程、每进程双接口 | 6 个场景全部通过；共 252 帧，多接口初始化及同步通过 |
 | 外部 BasicMem timing 数据检查 | 10000 次读、5502 次写，0 atomic；tick 775704000 通过 |
-| 原 CXL ASIC 回归 | tick 154394000；10000 读、5422 写；tick 和全部桥/控制器计数与移植前相同 |
-| 原 CXL FPGA 回归 | tick 156074000；10000 读、5581 写；tick 和全部桥/控制器计数与移植前相同 |
-| 单节点 Linux CXL 回归 | KVM 启动后切换 Timing CPU；最终索引 36864；控制器请求/响应均为 174215 |
+| 原 THLink ASIC 回归 | tick 154394000；10000 读、5422 写；tick 和全部桥/控制器计数与移植前相同 |
+| 原 THLink FPGA 回归 | tick 156074000；10000 读、5581 写；tick 和全部桥/控制器计数与移植前相同 |
+| 单节点 Linux THLink 回归 | KVM 启动后切换 Timing CPU；最终索引 36864；控制器请求/响应均为 174215 |
 | 默认双节点 Linux 网络 | KVM、未同步；双方 ARP 与 3/3 ICMP 回复通过，退出码均为 0 |
-| 双节点 Linux 网络及 CXL smoke | KVM、未同步；双方 3/3 ICMP 回复，CXL 最终索引均为 36864，退出码均为 0 |
+| 双节点 Linux 网络及 THLink smoke | KVM、未同步；双方 3/3 ICMP 回复，THLink 最终索引均为 36864，退出码均为 0 |
 
 Ethernet 两种链路延迟为 1 ns 和 500 ns；正常启动、对端晚启动及暂停
 200 ms 的完整模拟事件日志相同。内存服务在验证结果产生后由 runner

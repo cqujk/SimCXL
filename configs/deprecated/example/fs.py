@@ -97,7 +97,7 @@ def build_test_system(np, isa: ISA):
         )
     elif isa == ISA.X86:
         test_sys = makeLinuxX86System(
-            test_mem_mode, args.cxl_mem_size, np, bm[0], args.ruby, cmdline=cmdline, 
+            test_mem_mode, args.THLink_mem_size, np, bm[0], args.ruby, cmdline=cmdline,
         )
     elif isa == ISA.ARM:
         test_sys = makeArmSystem(
@@ -236,7 +236,7 @@ def build_test_system(np, isa: ISA):
 
         MemConfig.config_mem(args, test_sys)
 
-        MemConfig.config_cxl(args, test_sys)
+        MemConfig.config_THLink(args, test_sys)
 
     if ObjectList.is_kvm_cpu(TestCPUClass) or ObjectList.is_kvm_cpu(
         FutureClass
