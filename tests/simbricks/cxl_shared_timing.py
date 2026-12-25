@@ -27,10 +27,12 @@ p.add_argument('--trace',action='store_true')
 a=p.parse_args()
 snapshot=json.loads(a.snapshot.read_text()); n=snapshot['nodes'][a.node]; t=snapshot['transport']
 replay=n.get('replay')
+group_ring=n.get('group_ring',False)
+roi={}
 out=Path(m5.options.outdir);out.mkdir(parents=True,exist_ok=True)
 m5.ticks.setGlobalFrequency('1ps');m5.ticks.fixGlobalFrequency()
 system=System(mem_mode='timing',cache_line_size=64,mmap_using_noreserve=True,
-              exit_on_work_items=bool(replay))
+              exit_on_work_items=bool(replay or group_ring))
 system.voltage_domain=VoltageDomain(voltage='1V')
 system.clk_domain=SrcClockDomain(clock='1GHz',voltage_domain=system.voltage_domain)
 system.mem_ranges=[AddrRange(0,size='128MiB')]
@@ -76,7 +78,6 @@ shared=next(w for w in n['windows'] if w.get('coherent',False))
 if replay:
     window=shared if replay['placement']=='shared' else private
     assert process.map(0x1000000000,window['base'],replay['mapped_bytes'],cacheable=True)
-    roi={}
 else:
     assert process.map(0x1000000000,private['base'],4096,cacheable=True)
     assert process.map(0x1000010000,shared['base'],4096,cacheable=True)
@@ -94,7 +95,7 @@ while True:
     if int(m5.curTick())>=a.max_ticks:raise RuntimeError('shared host tick budget exhausted')
     event=m5.simulate(min(a.status_interval_ticks,a.max_ticks-int(m5.curTick())))
     cause=event.getCause()
-    if replay and cause in ('workbegin','workend'):
+    if (replay or group_ring) and cause in ('workbegin','workend'):
         if cause in roi or (cause=='workend' and 'workbegin' not in roi):
             raise RuntimeError('invalid trace ROI markers')
         roi[cause]=int(m5.curTick())
@@ -131,6 +132,10 @@ while True:
     status(cause)
 r=status(cause);r.update(stop_tick=int(m5.curTick()),passed=True,cacheable=True,
     shared_no_explicit_cache_maintenance=True,private_cache_flush=not replay,scope='timing-Classic-SE')
+if group_ring:
+    if 'workbegin' not in roi or roi.get('workend',0)<=roi['workbegin']:
+        raise RuntimeError('missing four-host ROI markers')
+    r.update(group_roi=roi)
 if replay:r.update(replay=replay)
 else:r.update(rounds=a.rounds)
 m5.stats.dump();atomic_json(out/'result.json',r)

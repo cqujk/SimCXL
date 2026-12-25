@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run two real SE CPUs through the four-table switches and device DCOH."""
+"""Run two or four real SE CPUs through the four-table switches and device DCOH."""
 import argparse
 import json
 import os
@@ -14,6 +14,7 @@ REPO=Path(__file__).resolve().parents[2]
 sys.path.insert(0,str(REPO/'configs/simbricks'))
 from cxl_pbr_config import compile_topology,load_topology
 from cxl_replay import prepare
+from cxl_group_topology import LAYOUTS, four_hosts
 
 
 def atomic_json(path,value):
@@ -67,6 +68,10 @@ def verify(snapshot,results,rounds):
         if snapshot['nodes'][name]['kind']=='device' and not r.get('native_backend',{}).get('native_drain_complete'):
             raise RuntimeError(f'{name}: native backend did not drain')
     dcoh=shared['dcoh']
+    if (dcoh['group_hits'] + dcoh['root_lookups'] != dcoh['coherent_requests'] or
+            dcoh['group_revokes'] != dcoh['group_acks'] or
+            dcoh['local_bis'] + dcoh['remote_bis'] != dcoh['bisnp_sent']):
+        raise RuntimeError('unbalanced directory requests, group ACKs or leaf BIs')
     hosts=[r['fabric'] for name,r in results.items() if snapshot['nodes'][name]['kind']=='host']
     for h in hosts:
         if not replay and h['permission_policy']=='shared-first' and not h['grants_s']:
@@ -121,6 +126,10 @@ def main():
     p.add_argument('--gem5',type=Path,default=REPO/'build/X86/gem5.opt')
     p.add_argument('--topology',type=Path,default=REPO/'configs/simbricks/topologies/pbr_shared.json')
     p.add_argument('--output',type=Path,required=True)
+    p.add_argument('--four-hosts', choices=LAYOUTS,
+                   help='four-writer ring: flat, pairs AB/CD, striped AC/BD, or single group')
+    p.add_argument('--root-lookup-ps', type=int, default=0,
+                   help='extra directory lookup time for the four-host experiment')
     p.add_argument('--policy',choices=('shared-first','eager-x','mixed'))
     p.add_argument('--cell-voq',action='store_true')
     p.add_argument('--require-bi-conflicts',action='store_true',
@@ -138,6 +147,10 @@ def main():
     p.add_argument('--limit',type=int,help='maximum input records per host (before splitting)')
     p.add_argument('--different-hpa',action='store_true',help='hostB maps shared backing at a different HPA; exercises BI reverse mapping')
     a=p.parse_args()
+    if a.four_hosts and a.replay:
+        p.error('the four-host ring cannot use two replay traces')
+    if a.root_lookup_ps < 0 or (a.root_lookup_ps and not a.four_hosts):
+        p.error('root lookup delay requires --four-hosts and a nonnegative value')
     if not a.replay and (a.limit is not None or a.placement):
         p.error('--limit and --placement require --replay')
     if a.replay and a.rounds is not None:p.error('use --limit instead of --rounds with --replay')
@@ -150,7 +163,7 @@ def main():
         p.error('BI and different shared HPA options require shared replay')
     if min(a.queue_depth,a.rounds,a.timeout,a.max_ticks)<=0:p.error('counts and limits must be positive')
     out=a.output.resolve();out.mkdir(parents=True,exist_ok=False)
-    binary=out/('cxl_trace_replay' if a.replay else 'cxl_shared_se')
+    binary=out/('cxl_group_se' if a.four_hosts else 'cxl_trace_replay' if a.replay else 'cxl_shared_se')
     subprocess.run(['gcc','-O2','-Wall','-Wextra','-Werror','-static',str(REPO/'tests/cxl_tests'/(binary.name+'.c')),'-o',str(binary)],check=True)
     processes={};logs={};commands={};deadline=time.monotonic()+a.timeout
     report=dict(verified=False,commands=commands,rounds=a.rounds,queue_depth=a.queue_depth,different_hpa=a.different_hpa)
@@ -164,6 +177,9 @@ def main():
     try:
         with tempfile.TemporaryDirectory(prefix='cxl-shared-se-') as channel:
             source=load_topology(a.topology)
+            if a.four_hosts:
+                four_hosts(source, a.four_hosts, a.root_lookup_ps)
+                report.update(layout=a.four_hosts, root_lookup_ps=a.root_lookup_ps)
             if a.cell_voq:
                 source['transport']['slot_mode']='packed'
             for node in source['nodes']:
@@ -194,6 +210,10 @@ def main():
                     (out/name).mkdir()
                     node['replay']=prepare(a.replay[host],out/name/'ops.bin',host,
                         a.placement,a.limit,window['size'])
+            if a.four_hosts:
+                for node in snapshot['nodes'].values():
+                    if node['kind']=='host':
+                        node['group_ring']=True
             snapshot['transport']['wall_timeout_ms']=max(30000,int(a.timeout*1000))
             snapshot_path=out/'snapshot.json';atomic_json(snapshot_path,snapshot)
             for name in snapshot['launch_order']:
@@ -232,6 +252,19 @@ def main():
                 if proc.returncode:raise RuntimeError(f'{name} exit={proc.returncode}')
             results={name:read_json(out/name/'result.json') for name in processes}
             checked=verify(snapshot,results,a.rounds)
+            if a.four_hosts:
+                d = checked['devices']['mem2']['dcoh']
+                if d['grouped'] != (a.four_hosts != 'flat'):
+                    raise RuntimeError('unexpected grouping mode')
+                rois = [results[h]['group_roi'] for h in hosts]
+                checked['group_roi_ticks'] = (max(r['workend'] for r in rois) -
+                                              min(r['workbegin'] for r in rois))
+                if a.four_hosts == 'pairs':
+                    if not (d['group_x_hits'] and d['local_bis'] and d['remote_bis']):
+                        raise RuntimeError('missing local X reuse or BI coverage')
+                    if (all(results[h]['fabric']['permission_policy'] == 'shared-first'
+                            for h in hosts) and d['remote_bis'] <= d['group_acks']):
+                        raise RuntimeError('missing multi-member group recall')
             if a.require_bi_conflicts and not checked['conflicts_observed']:
                 raise RuntimeError('no BIConflict observed; try queue depth 4')
             report.update(checked)

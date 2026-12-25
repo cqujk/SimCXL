@@ -88,6 +88,7 @@ PooledMemoryDevice::PooledMemoryDevice(
       sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency), requireCxlResponse(p.require_cxl_response),
       sharedBacking(p.shared_backing),
       requestorId(p.system->getRequestorId(this)),
+      grouped(!p.coherence_groups.empty()), rootLookupLatency(p.root_lookup_latency),
       issueEvent([this] { issueRequests(); }, name() + ".backend_issue"),
       txEvent([this] { processTx(); }, name() + ".tx"),
       fm(p.fm_socket), dcEvent([this] { pollManagement(); }, name() + ".dc")
@@ -99,6 +100,21 @@ PooledMemoryDevice::PooledMemoryDevice(
              "%s: require a positive queue depth and Flit serialization time",
              name());
     configure(p.ld_decoders, p.coherent_ranges);
+    unsigned covered = 0, coherent = 0;
+    for (unsigned ld = 0; ld < groupOf.size(); ++ld) groupOf[ld] = ld;
+    for (const auto &[ld, device] : logicalDevices)
+        for (const auto &decoder : device.decoders)
+            if (decoder.coherent) coherent |= 1u << ld;
+    for (unsigned g = 0; g < p.coherence_groups.size(); ++g) {
+        unsigned mask = p.coherence_groups[g];
+        fatal_if(!mask || mask > 0xffff || (covered & mask),
+                 "%s: invalid or overlapping LD group", name());
+        covered |= mask;
+        for (unsigned ld = 0; ld < groupOf.size(); ++ld)
+            if (mask & (1u << ld)) groupOf[ld] = g;
+    }
+    fatal_if(grouped && covered != coherent,
+             "%s: groups must partition coherent LDs", name());
     addLink(p.socket, p.shm_path, p.listen, Device, SwitchDown);
 }
 
@@ -288,8 +304,7 @@ PooledMemoryDevice::updateExtent(const DcControl::Frame &cmd)
          it->first < end;) {
         if (last) it = directory.erase(it);
         else {
-            it->second.holders.erase(ld);
-            if (it->second.exclusive == int(ld)) it->second.exclusive = -1;
+            it->second.permissions.release(groupOf.at(ld), ld);
             ++it;
         }
     }
@@ -471,7 +486,8 @@ PooledMemoryDevice::onMessage(unsigned link, const Message &message)
         // the dirty writeback completing that very BI cannot queue behind it.
         if (op.coherent) {
             const auto entry = directory.find(op.line);
-            panic_if(entry == directory.end() || entry->second.exclusive != request.ldid,
+            panic_if(entry == directory.end() || !entry->second.permissions.owns(
+                         groupOf.at(request.ldid), request.ldid),
                      "%s: shared writeback without a matching DCOH owner", name());
             if (std::any_of(biTracker.begin(), biTracker.end(), [&](const auto &b) {
                     return b.second.line == op.line && b.second.ld == request.ldid;
@@ -533,12 +549,41 @@ PooledMemoryDevice::startOperation(uint64_t id)
     auto &op = operations.at(id);
     auto &entry = directory.at(op.line);
     // A non-caching current read also resolves any possible dirty owner.
-    const bool mustInvalidate = op.request.needExclusive || entry.exclusive >= 0;
-    if (mustInvalidate) {
-        const auto holders = entry.holders;
-        for (auto ld : holders) {
-            if (ld == op.request.ldid && op.request.needExclusive) continue;
-            issueBI(id, ld);
+    const auto ld = op.request.ldid;
+    if (entry.permissions.localHit(groupOf.at(ld), op.request.needExclusive, grouped)) {
+        ++localHits;
+        if (op.request.needExclusive) ++localXHits;
+        trace("device_group_hit", 0, pbr::encode(op.request), op.line);
+    } else {
+        ++rootLookups;
+        trace("device_root_lookup", 0, pbr::encode(op.request), op.line);
+        if (rootLookupLatency) {
+            schedule(new EventFunctionWrapper([this, id] { dispatchCoherence(id); },
+                     name() + ".root_lookup", true), curTick() + rootLookupLatency);
+            return;
+        }
+    }
+    dispatchCoherence(id);
+}
+
+void
+PooledMemoryDevice::dispatchCoherence(uint64_t id)
+{
+    auto &op = operations.at(id);
+    const auto ld = op.request.ldid;
+    const auto plan = directory.at(op.line).permissions.plan(
+        groupOf.at(ld), ld, op.request.needExclusive, grouped);
+    op.retainGroupX = plan.retainX;
+    for (auto member : plan.localBIs) {
+        ++localBIs;
+        issueBI(id, member);
+    }
+    for (const auto &[group, members] : plan.remoteBIs) {
+        ++groupRevokes;
+        op.remoteAcks.emplace(group, members.size());
+        for (auto member : members) {
+            ++remoteBIs;
+            issueBI(id, member);
         }
     }
     advanceCoherence(id);
@@ -548,19 +593,14 @@ void
 PooledMemoryDevice::advanceCoherence(uint64_t id)
 {
     auto &op = operations.at(id);
-    if (!op.waitingBI.empty() || op.started) return;
+    if (!op.waitingBI.empty() || !op.remoteAcks.empty() || op.started) return;
     auto &entry = directory.at(op.line);
-    if (op.request.needExclusive) {
-        panic_if(std::any_of(entry.holders.begin(), entry.holders.end(),
-                    [&](auto ld) { return ld != op.request.ldid; }),
-                 "%s: exclusive grant with a conflicting holder", name());
-        entry.holders.insert(op.request.ldid);
-        entry.exclusive = op.request.ldid;
-        ++grantsExclusive;
-    } else if (op.request.metaValue != 0) {
-        entry.holders.insert(op.request.ldid);
-        panic_if(entry.exclusive >= 0, "%s: S grant while X held", name());
-        ++grantsShared;
+    if (op.request.needExclusive || op.request.metaValue != 0) {
+        const auto ld = op.request.ldid;
+        entry.permissions.grant(groupOf.at(ld), ld, op.request.needExclusive,
+                                op.retainGroupX);
+        if (op.request.needExclusive) ++grantsExclusive;
+        else ++grantsShared;
     }
     trace("device_dcoh_grant", 0, pbr::encode(op.request), op.line);
     if (op.request.opcode == pbr::Opcode::MemInv) {
@@ -582,8 +622,15 @@ PooledMemoryDevice::receiveBIRsp(const pbr::Transaction &response)
     const auto context = it->second;
     auto &op = operations.at(context.operation);
     auto &entry = directory.at(context.line);
-    entry.holders.erase(context.ld);
-    if (entry.exclusive == context.ld) entry.exclusive = -1;
+    const auto group = groupOf.at(context.ld);
+    entry.permissions.release(group, context.ld);
+    if (group != groupOf.at(op.request.ldid)) {
+        if (--op.remoteAcks.at(group) == 0) {
+            op.remoteAcks.erase(group);
+            ++groupAcks;
+            trace("device_group_ack", 0, pbr::encode(response), op.line);
+        }
+    }
     panic_if(op.waitingBI.erase(response.biTag) != 1,
              "%s: duplicate BI completion", name());
     biTracker.erase(it);
@@ -697,12 +744,10 @@ PooledMemoryDevice::backendResponse(PacketPtr packet)
     delete state;
     if (op.coherent && !pbr::isRead(op.request)) {
         auto &entry = directory[op.line];
-        if (op.request.metaValue == 0) {
-            entry.holders.erase(op.request.ldid);
-            if (entry.exclusive == op.request.ldid) entry.exclusive = -1;
-        } else {
-            entry.holders.insert(op.request.ldid);
-        }
+        // A retaining writeback keeps the existing writer; it must not
+        // resurrect an owner already removed by a completed revocation.
+        if (op.request.metaValue == 0)
+            entry.permissions.release(groupOf.at(op.request.ldid), op.request.ldid);
     }
     prepareResponse(op, pbr::Status::Success);
     if (pbr::isRead(op.request))
@@ -870,6 +915,14 @@ PooledMemoryDevice::result() const
         << ",\"decode_errors\":" << decodeErrors
         << ",\"access_errors\":" << accessErrors
         << ",\"dcoh\":{\"coherent_requests\":" << coherentRequests
+        << ",\"grouped\":" << (grouped ? "true" : "false")
+        << ",\"root_lookups\":" << rootLookups
+        << ",\"group_hits\":" << localHits
+        << ",\"group_x_hits\":" << localXHits
+        << ",\"group_revokes\":" << groupRevokes
+        << ",\"group_acks\":" << groupAcks
+        << ",\"local_bis\":" << localBIs
+        << ",\"remote_bis\":" << remoteBIs
         << ",\"shared_grants\":" << grantsShared
         << ",\"exclusive_grants\":" << grantsExclusive
         << ",\"bisnp_sent\":" << biSent

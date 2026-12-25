@@ -20,6 +20,7 @@
 
 #include "mem/port.hh"
 #include "simbricks/cxl_dc_control.hh"
+#include "simbricks/cxl_group_directory.hh"
 #include "params/CXLPooledMemoryDevice.hh"
 #include "sim/eventq.hh"
 #include "simbricks/cxl_pbr_protocol.hh"
@@ -85,12 +86,13 @@ class PooledMemoryDevice : public Fabric
         Addr line = 0;
         unsigned replies = 0;
         std::set<uint16_t> waitingBI;
+        std::map<uint16_t, unsigned> remoteAcks;
+        bool retainGroupX = false;
     };
 
     struct DirectoryEntry
     {
-        std::set<uint16_t> holders; // LD/interface identities, conservative
-        int exclusive = -1;        // may be E or M inside the host
+        GroupDirectoryLine permissions;
         uint64_t active = 0;
         std::deque<uint64_t> waiting;
     };
@@ -118,6 +120,11 @@ class PooledMemoryDevice : public Fabric
     const Tick sendLatency;
     const bool requireCxlResponse, sharedBacking;
     const RequestorID requestorId;
+    const bool grouped;
+    const Tick rootLookupLatency;
+    std::array<uint16_t, 16> groupOf{};
+    uint64_t localHits = 0, localXHits = 0, rootLookups = 0;
+    uint64_t groupRevokes = 0, groupAcks = 0, localBIs = 0, remoteBIs = 0;
 
     std::map<uint16_t, LogicalDevice> logicalDevices;
     std::map<uint64_t, Operation> operations;
@@ -167,6 +174,7 @@ class PooledMemoryDevice : public Fabric
     void configure(const std::vector<std::string> &rows,
                    const std::vector<std::string> &coherentRows);
     void startOperation(uint64_t id);
+    void dispatchCoherence(uint64_t id);
     void startBackend(uint64_t id);
     void advanceCoherence(uint64_t id);
     void finishOperation(uint64_t id);

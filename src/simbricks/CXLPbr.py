@@ -103,6 +103,8 @@ class CXLPooledMemoryDevice(SimObject):
     capacity = Param.MemorySize("512MiB", "Total physical device capacity")
     ld_decoders = VectorParam.String([], "ld_id,hpa_base,size,dpa_skip,backing_base")
     coherent_ranges = VectorParam.String([], "HDM-DB rows: ld_id,hpa_base,size")
+    coherence_groups = VectorParam.Unsigned([], "One 16-bit LD mask per directory group; empty = flat")
+    root_lookup_latency = Param.Latency("0ps", "Optional global directory lookup penalty")
     shared_backing = Param.Bool(False, "Explicitly permit identical coherent LD backing spans")
     require_cxl_response = Param.Bool(True, "Check native S2M response markers")
     request_latency = Param.Latency("0ns", "Additional endpoint request delay")

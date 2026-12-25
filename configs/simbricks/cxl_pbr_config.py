@@ -280,7 +280,8 @@ def normalize_topology(source):
                 seen.add((ingress, dpid))
                 node["routes"].append({"ingress": ingress, "dpid": dpid, "egress": egress})
         elif kind == "device":
-            _keys(raw, ("id", "kind", "capacity", "backend_base", "ld_decoders"), name)
+            _keys(raw, ("id", "kind", "capacity", "backend_base", "ld_decoders",
+                        "coherence_groups", "root_lookup_ps"), name)
             capacity = quantity(_required(raw, "capacity", name), name + ".capacity")
             backend = quantity(raw.get("backend_base", 0), name + ".backend_base")
             if not capacity or capacity & (capacity - 1) or backend + capacity >= ADDRESS_LIMIT:
@@ -310,6 +311,25 @@ def normalize_topology(source):
                 by_ld[item["ld_id"]].append(item)
             if not by_ld:
                 raise ValueError(f"{name}: no LD decoders")
+            if "coherence_groups" in raw:
+                groups = _array(raw["coherence_groups"], name + ".coherence_groups")
+                coherent_ids = {ld for ld, rows in by_ld.items()
+                                if any(row.get("coherent") for row in rows)}
+                seen = set()
+                if not groups:
+                    raise ValueError(f"{name}: empty coherence_groups; omit for flat mode")
+                for group in groups:
+                    if not _array(group, name + ".group"):
+                        raise ValueError(f"{name}: empty coherence group")
+                    for ld in group:
+                        if type(ld) is not int or ld not in coherent_ids or ld in seen:
+                            raise ValueError(f"{name}: invalid or repeated coherent LD {ld}")
+                        seen.add(ld)
+                if seen != coherent_ids:
+                    raise ValueError(f"{name}: groups must cover every coherent LD")
+                node["coherence_groups"] = groups
+            if "root_lookup_ps" in raw:
+                node["root_lookup_ps"] = quantity(raw["root_lookup_ps"], name + ".root_lookup_ps")
             backing_ranges = []
             for ld, decoders in sorted(by_ld.items()):
                 if len(decoders) > 10:
@@ -619,6 +639,11 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
             if any(d.get("coherent", False) for d in node["ld_decoders"]):
                 params["coherent_ranges"] = [f'{d["ld_id"]},{d["base"]},{d["size"]}' for d in node["ld_decoders"] if d.get("coherent", False)]
                 params["shared_backing"] = topology["features"]["sharing"]
+                if "coherence_groups" in node:
+                    params["coherence_groups"] = [sum(1 << ld for ld in group)
+                                                  for group in node["coherence_groups"]]
+                if "root_lookup_ps" in node:
+                    params["root_lookup_latency"] = f'{node["root_lookup_ps"]}ps'
             extra = {"backend": {"backend_base": node["backend_base"], "capacity_bytes": node["capacity"]},
                      "ld_decoders": node["ld_decoders"]}
         nodes[name] = {"id": name, "kind": kind, "params": params, **extra}
