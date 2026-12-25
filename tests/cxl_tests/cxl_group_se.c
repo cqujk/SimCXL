@@ -33,7 +33,7 @@ int main(int argc, char **argv)
     struct Shared *s = (void *)(uintptr_t)0x1000010000ULL;
     *private = 100 + id;
     __asm__ volatile("clflush (%0); mfence" :: "r"(private) : "memory");
-    __asm__ volatile(".byte 0x0f,0x04; .word 0x5a" :: "D"(0UL), "S"(0UL) : "memory");
+    __asm__ volatile(".byte 0x0f,0x04; .word 0x5a" :: "D"(0UL), "S"(0UL) : "rax", "memory");
     if (s->race[id] || s->words[id]) return 3;
     publish(&s->ready[id], 1);
     for (unsigned i = 0; i < 4; ++i)
@@ -52,7 +52,7 @@ int main(int argc, char **argv)
     if (!wait_for(&s->turn[3], rounds)) return 8;
     for (unsigned i = 0; i < 4; ++i)
         if (s->words[i] != rounds) return 9;
-    __asm__ volatile(".byte 0x0f,0x04; .word 0x5b" :: "D"(0UL), "S"(0UL) : "memory");
+    __asm__ volatile(".byte 0x0f,0x04; .word 0x5b" :: "D"(0UL), "S"(0UL) : "rax", "memory");
     if (*private != 100 + id) return 10;
     printf("CXL_SHARED_SE_PASS host=%u rounds=%u four-writer-ring\n", id, rounds);
     return 0;
