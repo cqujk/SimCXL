@@ -37,6 +37,17 @@ class StaticSharedConfigTest(unittest.TestCase):
         self.assertEqual(snapshot["nodes"]["hostA"]["params"]["coherent_ranges"], ["4563402752,268435456"])
         self.assertNotIn("coherent_ranges", snapshot["nodes"]["mem1"]["params"])
 
+    def test_group_membership_is_a_partition_of_coherent_interfaces(self):
+        mem = self.node("mem2")
+        for groups in ([], [[]], [[0]], [[0], [0, 1]], [[0, 1, 2]], [[False, 1]]):
+            with self.subTest(groups=groups):
+                mem["coherence_groups"] = groups
+                self.invalid("group|coherent LD")
+        mem.update(coherence_groups=[[0, 1]], root_lookup_ps=50000)
+        params = config.compile_topology(self.source, "/tmp/shared-config-test")["nodes"]["mem2"]["params"]
+        self.assertEqual(params["coherence_groups"], [3])
+        self.assertEqual(params["root_lookup_latency"], "50000ps")
+
     def test_aliases_keep_separate_ld_interfaces(self):
         snapshot = config.compile_topology(self.source, "/tmp/shared-config-test")
         paths = [p for p in snapshot["paths"] if p["device"] == "mem2"]
