@@ -325,16 +325,26 @@ class Packer
     }
 };
 
+// Decoder-local identity, never transmitted. A compact header slot may fan
+// out into several independently routed header cells; raw slots never do.
+struct Cell {
+    uint64_t context;
+    unsigned index; // 0 = header, 1..4 = DATA, 5 = BE
+    Transaction header;
+    std::array<uint8_t, 16> raw{};
+};
+
 class Decoder
 {
   private:
     struct Pending {
+        uint64_t context;
         Transaction message;
         unsigned next = 0;
     };
     std::deque<Pending> pending;
     GroupCounts previous{};
-    uint64_t flits = 0;
+    uint64_t flits = 0, nextContext = 1;
     Format linkFormat = Format::Host;
     bool haveFormat = false;
 
@@ -351,7 +361,8 @@ class Decoder
     unsigned pendingSlots() const { return remaining(); }
     uint64_t flitCount() const { return flits; }
 
-    std::vector<Transaction> consume(const Flit &flit)
+    std::vector<Transaction> consume(const Flit &flit,
+                                     std::vector<Cell> *stream = nullptr)
     {
         std::vector<Transaction> complete;
         GroupCounts current{};
@@ -370,9 +381,11 @@ class Decoder
                 require(in.kind == Kind::Raw && in.headers.empty(),
                         "missing implicit DATA/BE slot");
                 auto &p = pending.front();
+                if (stream) stream->push_back({p.context, p.next + 1, {}, in.raw});
                 if (p.next < 4) {
-                    std::copy(in.raw.begin(), in.raw.end(),
-                              p.message.data.begin() + 16 * p.next);
+                    if (!stream)
+                        std::copy(in.raw.begin(), in.raw.end(),
+                                  p.message.data.begin() + 16 * p.next);
                 } else {
                     require(p.message.opcode == Opcode::MemWrPtl,
                             "unexpected RX trailer");
@@ -428,8 +441,18 @@ class Decoder
                 if (message.opcode == Opcode::MemWrPtl)
                     require(message.byteEnable == 0,
                             "BE supplied out-of-band in header");
+                const auto context = nextContext++;
+                if (stream) {
+                    auto route = message;
+                    // Only for header validation/routing. Actual BE is
+                    // checked at RX and installed from the last raw cell.
+                    if (route.opcode == Opcode::MemWrPtl)
+                        route.byteEnable = byteMask(route.hpa, route.length);
+                    validate(route);
+                    stream->push_back({context, 0, route});
+                }
                 if (hasData(message)) {
-                    pending.push_back({message, 0});
+                    pending.push_back({context, message, 0});
                 } else {
                     validate(message);
                     complete.push_back(message);

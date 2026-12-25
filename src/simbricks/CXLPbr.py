@@ -20,6 +20,8 @@ class CXLPbrHostAdapter(SimObject):
     shm_path = Param.String("", "Listener shared-memory path")
     listen = Param.Bool(False, "Listen instead of connecting")
     dc_mailbox = Param.Addr(0, "Reserved 4 KiB management page")
+    system = Param.System(Parent.any, "Owning Classic coherence domain")
+    permission_policy = Param.String("eager-x", "eager-x or shared-first for coherent windows")
     host_id = Param.Unsigned(0, "Statistics label; never used for fabric routing")
     host_pid = Param.Unsigned(0x10, "Configured Host Edge USP PID")
     base_address = Param.Addr(0x100000000, "Default HPA window base")
@@ -41,6 +43,8 @@ class CXLPbrHostAdapter(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    profile_transport = Param.Bool(False, "Measure host-side execution costs")
+    fast_transport = Param.Bool(False, "Skip future input heads and redundant FLIT work")
     parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")
 
@@ -50,6 +54,7 @@ class CXLStaticPbrSwitch(SimObject):
     cxx_class = "gem5::simbricks::cxl::StaticPbrSwitch"
     cxx_header = "simbricks/cxl_pbr_switch.hh"
     cxx_exports = [PyBindMethod("result")]
+    partition_member = Param.Bool(False, "Group static switches on one event queue")
     sockets = VectorParam.String([], "Physical port sockets")
     listen = VectorParam.Bool([], "Listener flag per port")
     port_kinds = VectorParam.String([], "host/fabric/mld per physical port")
@@ -59,7 +64,7 @@ class CXLStaticPbrSwitch(SimObject):
     ld_mappings = VectorParam.String([], "port_index,host_pid,ld_id")
     routes = VectorParam.String([], "ingress_index,dpid,egress_index")
     route_latency = Param.Latency("10ns", "Address decode and forwarding latency")
-    xbar_mode = Param.String("off", "off (old output model), fifo or voq per class")
+    xbar_mode = Param.String("off", "off (old output model), fifo, voq or packed cell-voq")
     xbar_execution = Param.String("cycle", "Crossbar engine: cycle, event or sparse")
     xbar_cycle = Param.Latency("1ns", "Internal crossbar beat duration")
     xbar_bytes = Param.Unsigned(16, "Internal bytes transferred per beat")
@@ -77,6 +82,8 @@ class CXLStaticPbrSwitch(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    profile_transport = Param.Bool(False, "Measure host-side execution costs")
+    fast_transport = Param.Bool(False, "Skip future input heads and redundant FLIT work")
     parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")
 
@@ -113,5 +120,7 @@ class CXLPooledMemoryDevice(SimObject):
     sync = Param.Bool(True, "Conservative virtual-time synchronization")
     trace_path = Param.String("", "JSON-lines trace")
     stop_file = Param.String("", "File containing coordinated future stop tick")
+    profile_transport = Param.Bool(False, "Measure host-side execution costs")
+    fast_transport = Param.Bool(False, "Skip future input heads and redundant FLIT work")
     parallel_start = Param.Bool(False, "Rendezvous after all local listeners are ready")
     wall_timeout_ms = Param.Unsigned(30000, "Wall-clock transport timeout")

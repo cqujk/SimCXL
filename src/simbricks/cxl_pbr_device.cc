@@ -80,7 +80,8 @@ PooledMemoryDevice::PooledMemoryDevice(
     const CXLPooledMemoryDeviceParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start,
+             p.profile_transport, p.fast_transport),
       memSide(name() + ".mem_side", *this), backendBase(p.backend_base),
       capacity(p.capacity), depth(p.queue_depth),
       requestLatency(p.request_latency), responseLatency(p.response_latency),
@@ -468,7 +469,14 @@ PooledMemoryDevice::onMessage(unsigned link, const Message &message)
     } else {
         // RwD must drain independently of a blocked Req/BISnp. In particular,
         // the dirty writeback completing that very BI cannot queue behind it.
-        if (op.coherent && !biTracker.empty()) ++writebacksDuringBI;
+        if (op.coherent) {
+            const auto entry = directory.find(op.line);
+            panic_if(entry == directory.end() || entry->second.exclusive != request.ldid,
+                     "%s: shared writeback without a matching DCOH owner", name());
+            if (std::any_of(biTracker.begin(), biTracker.end(), [&](const auto &b) {
+                    return b.second.line == op.line && b.second.ld == request.ldid;
+                })) ++writebacksDuringBI;
+        }
         startBackend(id);
     }
 }
@@ -551,7 +559,8 @@ PooledMemoryDevice::advanceCoherence(uint64_t id)
         ++grantsExclusive;
     } else if (op.request.metaValue != 0) {
         entry.holders.insert(op.request.ldid);
-        entry.exclusive = -1;
+        panic_if(entry.exclusive >= 0, "%s: S grant while X held", name());
+        ++grantsShared;
     }
     trace("device_dcoh_grant", 0, pbr::encode(op.request), op.line);
     if (op.request.opcode == pbr::Opcode::MemInv) {
@@ -861,6 +870,7 @@ PooledMemoryDevice::result() const
         << ",\"decode_errors\":" << decodeErrors
         << ",\"access_errors\":" << accessErrors
         << ",\"dcoh\":{\"coherent_requests\":" << coherentRequests
+        << ",\"shared_grants\":" << grantsShared
         << ",\"exclusive_grants\":" << grantsExclusive
         << ",\"bisnp_sent\":" << biSent
         << ",\"birsp_received\":" << biCompleted

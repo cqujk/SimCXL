@@ -1,6 +1,7 @@
 """A TimingSimpleCPU + Classic WB cache host for shared CXL regression."""
 import argparse
 import json
+import re
 from pathlib import Path
 import m5
 from _m5.drain import DrainManager, DrainState
@@ -25,9 +26,11 @@ p.add_argument('--max-ticks',type=int,default=10000000000)
 p.add_argument('--trace',action='store_true')
 a=p.parse_args()
 snapshot=json.loads(a.snapshot.read_text()); n=snapshot['nodes'][a.node]; t=snapshot['transport']
+replay=n.get('replay')
 out=Path(m5.options.outdir);out.mkdir(parents=True,exist_ok=True)
 m5.ticks.setGlobalFrequency('1ps');m5.ticks.fixGlobalFrequency()
-system=System(mem_mode='timing',cache_line_size=64,mmap_using_noreserve=True)
+system=System(mem_mode='timing',cache_line_size=64,mmap_using_noreserve=True,
+              exit_on_work_items=bool(replay))
 system.voltage_domain=VoltageDomain(voltage='1V')
 system.clk_domain=SrcClockDomain(clock='1GHz',voltage_domain=system.voltage_domain)
 system.mem_ranges=[AddrRange(0,size='128MiB')]
@@ -51,6 +54,8 @@ system.cpu.interrupts[0].int_responder=system.membus.mem_side_ports
 system.local=SimpleMemory(range=system.mem_ranges[0],latency='30ns',latency_var='0ns')
 system.local.port=system.membus.mem_side_ports
 common=dict(link_latency=f'{t["link_latency_ps"]}ps',sync_interval=f'{t["sync_interval_ps"]}ps',
+    flit_mode=t['slot_mode'],flit_latency=f'{t["send_latency_ps"]}ps',
+    pack_timeout=f'{t["pack_timeout_ps"]}ps',pack_policy=t['pack_policy'],rx_dispatch=t['rx_dispatch'],
     send_latency=f'{t["send_latency_ps"]}ps',queue_depth=t['queue_depth'],ring_entries=t['ring_entries'],
     sync=True,trace_path=str(out/'fabric.jsonl') if a.trace else '',stop_file=str(a.stop_file),
     wall_timeout_ms=t['wall_timeout_ms'])
@@ -59,14 +64,22 @@ system.fabric=CXLPbrHostAdapter(**n['params'],host_id=n['test']['host_id'],**com
 # CXLBridge is a non-snooping bridge and cannot carry the reverse BI path.
 system.fabric.port=system.membus.mem_side_ports
 system.workload=SEWorkload.init_compatible(str(a.binary))
-process=Process(executable=str(a.binary),cmd=[str(a.binary),str(n['test']['host_id']),str(a.rounds)],
+args=[str(a.binary),str(n['test']['host_id'])]
+args += ([str(replay['ops']), str(replay['mapped_bytes']), str(out/'ops.bin')]
+         if replay else [str(a.rounds)])
+process=Process(executable=str(a.binary),cmd=args,
     cwd=str(out),output=str(out/'program.stdout'),errout=str(out/'program.stderr'))
 system.cpu.workload=process;system.cpu.createThreads()
 root=Root(full_system=False,system=system);m5.instantiate()
 private=next(w for w in n['windows'] if not w.get('coherent',False))
 shared=next(w for w in n['windows'] if w.get('coherent',False))
-assert process.map(0x1000000000,private['base'],4096,cacheable=True)
-assert process.map(0x1000010000,shared['base'],4096,cacheable=True)
+if replay:
+    window=shared if replay['placement']=='shared' else private
+    assert process.map(0x1000000000,window['base'],replay['mapped_bytes'],cacheable=True)
+    roi={}
+else:
+    assert process.map(0x1000000000,private['base'],4096,cacheable=True)
+    assert process.map(0x1000010000,shared['base'],4096,cacheable=True)
 done=False;drained=False
 
 
@@ -81,11 +94,24 @@ while True:
     if int(m5.curTick())>=a.max_ticks:raise RuntimeError('shared host tick budget exhausted')
     event=m5.simulate(min(a.status_interval_ticks,a.max_ticks-int(m5.curTick())))
     cause=event.getCause()
-    if cause=='exiting with last active thread context':
+    if replay and cause in ('workbegin','workend'):
+        if cause in roi or (cause=='workend' and 'workbegin' not in roi):
+            raise RuntimeError('invalid trace ROI markers')
+        roi[cause]=int(m5.curTick())
+    elif cause=='exiting with last active thread context':
         if done or event.getCode()!=0:raise RuntimeError(f'shared program failed rc={event.getCode()}')
         stdout=(out/'program.stdout').read_text()
-        marker=f'CXL_SHARED_SE_PASS host={n["test"]["host_id"]} rounds={a.rounds}'
-        if marker not in stdout:raise RuntimeError('missing checked shared marker')
+        if replay:
+            marker=(f'CXL_TRACE_PASS host={n["test"]["host_id"]} ops={replay["ops"]} '
+                    f'writes={replay["writes"]} hash=')
+            match=re.fullmatch(marker+r'([0-9a-f]{16})',stdout.strip())
+            if not match or roi.get('workend',0)<=roi.get('workbegin',0):
+                raise RuntimeError('incomplete trace or missing ROI')
+            if replay['expected_hash'] not in (None,match[1]):
+                raise RuntimeError('private trace read checksum mismatch')
+            replay=dict(replay,read_hash=match[1],roi_ticks=roi['workend']-roi['workbegin'],**roi)
+        elif f'CXL_SHARED_SE_PASS host={n["test"]["host_id"]} rounds={a.rounds}' not in stdout:
+            raise RuntimeError('missing checked shared marker')
         manager=DrainManager.instance();limit=int(m5.curTick())+100000000
         while not manager.isDrained():
             if manager.tryDrain():break
@@ -104,6 +130,8 @@ while True:
     elif cause!='simulate() limit reached':raise RuntimeError(cause)
     status(cause)
 r=status(cause);r.update(stop_tick=int(m5.curTick()),passed=True,cacheable=True,
-    shared_no_explicit_cache_maintenance=True,private_cache_flush=True,rounds=a.rounds,scope='timing-Classic-SE')
+    shared_no_explicit_cache_maintenance=True,private_cache_flush=not replay,scope='timing-Classic-SE')
+if replay:r.update(replay=replay)
+else:r.update(rounds=a.rounds)
 m5.stats.dump();atomic_json(out/'result.json',r)
 print('CXL_SHARED_TIMING_HOST_PASS '+json.dumps(r,sort_keys=True),flush=True)

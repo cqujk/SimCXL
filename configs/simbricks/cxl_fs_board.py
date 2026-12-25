@@ -120,6 +120,7 @@ class RemoteCXLX86Board(X86Board):
                 0x10 + options.host_id if host_pid is None else host_pid
             )
             if getattr(options, "coherent_direct", False):
+                adapter_options["permission_policy"] = getattr(options, "permission_policy", "eager-x")
                 adapter_options["coherent_ranges"] = options.coherent_ranges
                 adapter_options["defer_start"] = options.defer_start
         self.cxl_adapter = adapter_type(**adapter_options)

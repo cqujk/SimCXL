@@ -130,7 +130,7 @@ class PooledMemoryDevice : public Fabric
     std::map<uint16_t, BIContext> biTracker;
     uint16_t nextBiTag = 0;
     uint64_t biSent = 0, biCompleted = 0, conflicts = 0;
-    uint64_t coherentRequests = 0, grantsExclusive = 0;
+    uint64_t coherentRequests = 0, grantsExclusive = 0, grantsShared = 0;
     uint64_t lineWaits = 0, writebacksDuringBI = 0;
     unsigned nextResponse = 0;
     bool backendBlocked = false;

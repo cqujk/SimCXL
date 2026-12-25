@@ -33,16 +33,19 @@ bool PbrHostAdapter::HostPort::recvTimingSnoopResp(PacketPtr p)
 PbrHostAdapter::PbrHostAdapter(const CXLPbrHostAdapterParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
-      port(name() + ".port", *this), hostId(p.host_id), hostPid(p.host_pid),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start,
+             p.profile_transport, p.fast_transport),
+      OuterPermission(p.system), port(name() + ".port", *this), hostId(p.host_id), hostPid(p.host_pid),
       depth(p.queue_depth), pendingLimit(p.pending_limit ? p.pending_limit : p.queue_depth),
       sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency), syncMode(p.sync),
-      deferStart(p.defer_start),
+      deferStart(p.defer_start), sharedFirst(p.permission_policy == "shared-first"),
       txEvent([this] { processTx(); }, name() + ".tx"),
       responseEvent([this] { processResponses(); }, name() + ".response"),
       biEvent([this] { processBIs(); }, name() + ".bi"),
       fm(p.fm_socket), mailbox(p.dc_mailbox)
 {
+    fatal_if(!sharedFirst && p.permission_policy != "eager-x",
+             "%s: invalid permission policy", name());
     configureFlits(p.flit_mode, p.flit_latency, p.pack_timeout, p.pack_policy, p.rx_dispatch);
     fatal_if(p.host_pid >= pbr::LocalPid || !depth || !p.send_latency,
              "%s: invalid PID, depth or flit serialization latency", name());
@@ -140,12 +143,21 @@ bool PbrHostAdapter::isCoherent(Addr address, unsigned length) const
         [=](const auto &r) { return pbr::contains(address, length, r.start(), r.size()); });
 }
 
+bool PbrHostAdapter::requiresGrant(Addr address) const
+{
+    if (!isCoherent(address)) return false;
+    const auto it = bounds.find(address & ~Addr(63));
+    return it == bounds.end() || it->second != Bound::Exclusive;
+}
+
 uint64_t PbrHostAdapter::allocateTag()
 {
     for (unsigned n = 0; n < 65535; ++n) {
         const auto tag = nextTag;
         nextTag = nextTag == 65535 ? 1 : nextTag + 1;
-        if (!pending.count(tag)) return tag;
+        if (!pending.count(tag) && std::none_of(biContexts.begin(), biContexts.end(),
+                [tag](const auto &e) { return e.second.conflictingTag == tag; }))
+            return tag;
     }
     panic("%s: 16-bit Tag namespace exhausted", name());
 }
@@ -190,23 +202,30 @@ PbrHostAdapter::encodePacket(PacketPtr packet, uint64_t tag) const
     t.length = packet->getSize();
     t.coherent = isCoherent(t.hpa, t.length);
     if (t.coherent && (packet->isUpgrade() || packet->cmd == MemCmd::InvalidateReq)) {
+        panic_if(packet->isUpgrade(),
+                 "%s: outer upgrade must request data at the originating cache", name());
         t.opcode = pbr::Opcode::MemInv;
         t.needExclusive = true;
         t.metaValue = 2;
         t.snoopType = 3;
     }
     if (t.coherent && packet->isRead()) {
-        // Conservative outer policy: every cacheable fill receives X. Local
-        // Classic upgrades can then remain local without losing outer intent.
-        t.needExclusive = !packet->req->isUncacheable();
-        t.metaValue = t.needExclusive ? 2 : 0;
-        t.snoopType = t.needExclusive ? 3 : 2;
+        const bool cacheable = !packet->req->isUncacheable();
+        // Keep an existing X on a refetch. A clean eviction need not have
+        // removed the holder, and downgrading it silently is unsafe.
+        t.needExclusive = cacheable && (!sharedFirst || packet->needsWritable() ||
+                                        !requiresGrant(t.hpa));
+        t.metaValue = !cacheable ? 0 : (t.needExclusive ? 2 : 1);
+        t.snoopType = !cacheable ? 2 : (t.needExclusive ? 3 : 1);
     }
     if (packet->isWrite()) {
         t.opcode = t.length == 64 ? pbr::Opcode::MemWr : pbr::Opcode::MemWrPtl;
         t.byteEnable = pbr::byteMask(t.hpa, t.length);
-        t.metaValue = t.coherent && (packet->hasSharers() ||
-            packet->cmd == MemCmd::WriteClean) ? 2 : 0;
+        // A local eviction does not prove that all upper copies are gone.
+        // Keep X conservatively until BI; only BI writeback sends PutI.
+        panic_if(t.coherent && requiresGrant(t.hpa),
+                 "%s: dirty writeback without host X", name());
+        t.metaValue = t.coherent ? 2 : 0;
         std::copy_n(packet->getConstPtr<uint8_t>(), t.length, t.data.begin());
     }
     pbr::validate(t);
@@ -295,7 +314,15 @@ bool PbrHostAdapter::timingRequest(PacketPtr packet)
         [packet](const auto &entry) {
             return entry.second.request.hpa == (packet->getAddr() & ~Addr(63));
         });
-    if ((frozen && !writeback) || biBlocked ||
+    // Serialize normal coherent requests with older same-line traffic.
+    // Writebacks must still be able to drain while BI blocks a request.
+    const bool lineBusy = !writeback && isCoherent(packet->getAddr()) &&
+        std::any_of(pending.begin(), pending.end(), [packet](const auto &e) {
+            return e.second.request.coherent &&
+                (e.second.request.hpa >> 6) == (packet->getAddr() >> 6);
+        });
+    if (lineBusy) ++lineRetries;
+    if ((frozen && !writeback) || biBlocked || lineBusy ||
         pending.size() >= pendingLimit + (writeback ? pendingLimit : 0)) {
         retryRequest = true;
         retryWriteback = writeback;
@@ -462,9 +489,12 @@ void PbrHostAdapter::onMessage(unsigned link, const Message &message)
         panic_if(!pbr::isCompletion(response) || item.permissionReady,
                  "%s: duplicate/unexpected NDR", name());
         item.permissionReady = true;
-        if (item.request.needExclusive && response.status == pbr::Status::Success)
-            panic_if(response.opcode != pbr::Opcode::CmpE,
-                     "%s: exclusive fill did not receive Cmp-E", name());
+        if (item.request.coherent && response.status == pbr::Status::Success) {
+            const auto expected = item.request.needExclusive ? pbr::Opcode::CmpE :
+                (pbr::isRead(item.request) && item.request.metaValue ?
+                 pbr::Opcode::CmpS : pbr::Opcode::Cmp);
+            panic_if(response.opcode != expected, "%s: wrong outer grant", name());
+        }
     }
     releaseRx(link, pbr::creditChannel(response));
     tryComplete(response.tag);
@@ -480,6 +510,20 @@ void PbrHostAdapter::tryComplete(uint64_t tag)
     if (item.status == pbr::Status::Success &&
         ((read && !item.dataReady) ||
          ((!read || item.request.coherent) && !item.permissionReady))) return;
+    if (item.status == pbr::Status::Success && item.request.coherent &&
+        pbr::channel(item.request) == pbr::Channel::Req && item.request.metaValue) {
+        const Addr line = item.request.hpa & ~Addr(63);
+        if (item.request.needExclusive) {
+            if (bounds.count(line) && bounds.at(line) == Bound::Shared) ++upgrades;
+            bounds[line] = Bound::Exclusive;
+            ++grantsX;
+        } else {
+            panic_if(!read || item.packet->needsWritable(), "%s: invalid S fill", name());
+            item.packet->setHasSharers(); // propagate read-only through Classic fills
+            bounds[line] = Bound::Shared;
+            ++grantsS;
+        }
+    }
     item.completed = true;
     ++completed;
     if (item.status != pbr::Status::Success) ++errors;
@@ -609,6 +653,7 @@ void PbrHostAdapter::processBIs()
             snoopToBI.erase(bi.snoopRequest);
             bi.snoopIssued = bi.snoopDone = false;
             bi.snoopProgress->needsReprobe = false;
+            ++reprobes;
             reprobe.push_back(key);
             trace("host_bi_reprobe", 0, pbr::encode(bi.request));
             continue;
@@ -618,6 +663,7 @@ void PbrHostAdapter::processBIs()
         response.hpa = 0;
         response.snoopType = response.metaValue = 0;
         response.needExclusive = false;
+        revocations += bounds.erase(bi.request.hpa);
         bi.responseQueued = true;
         queueAuxiliary(response, curTick());
         trace("host_bi_complete", 0, pbr::encode(response));
@@ -673,6 +719,11 @@ std::string PbrHostAdapter::result() const
         << ",\"write_pending_limit\":" << 2ULL * pendingLimit
         << ",\"accepted\":" << accepted << ",\"completed\":" << completed
         << ",\"reads\":" << reads << ",\"writes\":" << writes
+        << ",\"permission_policy\":\"" << (sharedFirst ? "shared-first" : "eager-x") << '"'
+        << ",\"hpb_entries\":" << bounds.size() << ",\"grants_s\":" << grantsS
+        << ",\"grants_x\":" << grantsX << ",\"s_to_x\":" << upgrades
+        << ",\"revocations\":" << revocations << ",\"line_retries\":" << lineRetries
+        << ",\"bi_reprobes\":" << reprobes
         << ",\"bi_received\":" << biReceived
         << ",\"bi_completed\":" << biCompleted
         << ",\"bi_dirty_writebacks\":" << dirtyBIWritebacks

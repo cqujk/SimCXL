@@ -7,6 +7,7 @@
 #include <map>
 #include <memory>
 #include "mem/port.hh"
+#include "mem/outer_permission.hh"
 #include "simbricks/cxl_dc_control.hh"
 #include "mem/cxl_snoop.hh"
 #include "params/CXLPbrHostAdapter.hh"
@@ -19,7 +20,7 @@ namespace gem5::simbricks::cxl
 /** Host-only Packet ownership and preallocated response tracking.
  * The connected switch, not an envelope host_id, supplies the source PID.
  */
-class PbrHostAdapter : public Fabric
+class PbrHostAdapter : public Fabric, private OuterPermission
 {
   private:
     class HostPort : public ResponsePort
@@ -62,6 +63,12 @@ class PbrHostAdapter : public Fabric
     const bool syncMode, deferStart;
     bool activated = false;
     AddrRangeList coherentRanges;
+    enum class Bound { Shared, Exclusive }; // absent = Invalid
+    std::map<Addr, Bound> bounds;
+    const bool sharedFirst;
+    bool requiresGrant(Addr) const override;
+    uint64_t grantsS = 0, grantsX = 0, upgrades = 0, revocations = 0;
+    uint64_t lineRetries = 0, reprobes = 0;
     std::map<uint32_t, BIContext> biContexts;
     std::map<RequestPtr, uint32_t> snoopToBI;
     std::array<std::deque<AuxiliaryTx>, pbr::CreditChannels> auxiliary;

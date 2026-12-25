@@ -45,6 +45,7 @@
  */
 
 #include "mem/cache/cache.hh"
+#include "mem/outer_permission.hh"
 #include "mem/cxl_snoop.hh"
 
 #include <cassert>
@@ -525,7 +526,17 @@ Cache::createMissPacket(PacketPtr cpu_pkt, CacheBlk *blk,
         // it to be writable
         assert(needsWritable);
         assert(!blk->isSet(CacheBlk::WritableBit));
-        cmd = cpu_pkt->isLLSC() ? MemCmd::SCUpgradeReq : MemCmd::UpgradeReq;
+        // A shared host grant can disappear while this upgrade is pending.
+        // Request data from the start, so every MSHR can accept a fresh line
+        // even if a concurrent BI invalidates the old copy. Never refetch an
+        // Owned dirty block: its host already holds exclusive permission.
+        if (OuterPermission::needsGrant(system, cpu_pkt->getAddr())) {
+            panic_if(blk->isSet(CacheBlk::DirtyBit) || cpu_pkt->isLLSC(),
+                     "%s: invalid outer upgrade of dirty or LL/SC line", name());
+            cmd = MemCmd::ReadExReq;
+        } else {
+            cmd = cpu_pkt->isLLSC() ? MemCmd::SCUpgradeReq : MemCmd::UpgradeReq;
+        }
     } else if (cpu_pkt->cmd == MemCmd::SCUpgradeFailReq ||
                cpu_pkt->cmd == MemCmd::StoreCondFailReq) {
         // Even though this SC will fail, we still need to send out the

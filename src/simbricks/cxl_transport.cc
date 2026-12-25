@@ -6,6 +6,8 @@
 #include <cstring>
 #include <fcntl.h>
 #include <limits>
+#include <map>
+#include <time.h>
 #include <numeric>
 #include <sstream>
 #include <thread>
@@ -68,14 +70,39 @@ bool expired(Clock::time_point start, uint64_t timeout)
 }
 }
 
+std::vector<Fabric *> Fabric::members;
+
+uint64_t
+Fabric::wallNow() const
+{
+    if (!profiling) return 0;
+    // Same host/clock as Python time.monotonic_ns().
+    timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return uint64_t(ts.tv_sec) * 1000000000 + ts.tv_nsec;
+}
+
+void
+Fabric::gateYield()
+{
+    const auto begin = wallNow();
+    std::this_thread::yield();
+    if (profiling) {
+        ++retries;
+        yieldNs += wallNow() - begin;
+    }
+}
+
 Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
                unsigned queue_depth, unsigned ring_entries, bool sync_,
                const std::string &trace_path, const std::string &stop_file,
                Tick wall_timeout_ms, unsigned protocol_version,
-               bool parallel_start)
+               bool parallel_start, bool profile, bool fast_transport,
+               bool partition)
     : SimObject(p), latency(link_latency), interval(sync_interval),
       depth(queue_depth), ringEntries(ring_entries), sync(sync_),
-      parallelStart(parallel_start),
+      parallelStart(parallel_start), profiling(profile), fast(fast_transport),
+      grouped(partition),
       wireVersion(protocol_version), creditPools(protocol_version == 1 ? 1 : protocol_version == 2 ? 4 : 6),
       stopFile(stop_file), wallTimeoutMs(wall_timeout_ms),
       syncEvent([this] { processSync(); }, name() + ".sync", false, -80),
@@ -83,6 +110,7 @@ Fabric::Fabric(const SimObjectParams &p, Tick link_latency, Tick sync_interval,
       stopEvent([this] { checkStop(); }, name() + ".stop"),
       flitEvent([this] { processFlits(); }, name() + ".flit", false, 20)
 {
+    if (grouped) members.push_back(this);
     fatal_if(!latency || !interval || (sync && interval > latency),
              "%s: require L>0 and I>0, and I<=L for synchronization", name());
     // Future SYNCs cannot be consumed until virtual time catches up. Reserve
@@ -123,6 +151,8 @@ Fabric::configureFlits(const std::string &mode, Tick duration,
 
 Fabric::~Fabric()
 {
+    if (grouped)
+        members.erase(std::find(members.begin(), members.end(), this));
     // Do not call BaseIfClose: its blocking TERMINATE publication can hang
     // after the other process exits (and UINT64_MAX+latency wraps).
     for (auto &ptr : links) {
@@ -164,8 +194,47 @@ Fabric::init()
 {
     SimObject::init();
     fatal_if(links.empty(), "%s: no fabric links", name());
+    // Establish every external socket together. Waiting for one switch's
+    // handshake before another has listened can deadlock a partition.
+    std::vector<Link *> external;
+    if (grouped) {
+        if (members.front() != this) return;
+        std::map<std::string, Link *> bySocket;
+        for (auto *f : members) {
+            fatal_if(!packedMode || !parallelStart || !sync ||
+                     f->eventQueue() != eventQueue() || f->latency != latency ||
+                     f->interval != interval || f->depth != depth ||
+                     f->ringEntries != ringEntries || !f->packedMode ||
+                     !f->parallelStart || f->wireVersion != wireVersion ||
+                     f->profiling != profiling || !f->stopFile.empty(),
+                     "%s: incompatible static switch partition", f->name());
+            for (auto &ptr : f->links) {
+                auto &other = bySocket[ptr->socket];
+                if (!other) {
+                    other = ptr.get();
+                    continue;
+                }
+                fatal_if(other->peer || other->listener == ptr->listener ||
+                         other->role != ptr->peerRole || other->peerRole != ptr->role,
+                         "%s: invalid local switch link", name());
+                ptr->peer = other;
+                other->peer = ptr.get();
+                for (auto *l : {other, ptr.get()}) {
+                    l->peerDepth = depth;
+                    l->credits.fill(depth);
+                    l->nextSync = MaxTick;
+                }
+            }
+        }
+        for (auto *f : members)
+            for (auto &l : f->links)
+                if (!l->peer) external.push_back(l.get());
+        fatal_if(external.empty(), "%s: no partition boundary", name());
+    } else {
+        for (auto &l : links) external.push_back(l.get());
+    }
     std::vector<SimBricksBaseIfEstablishData> handshakes;
-    for (auto &ptr : links) {
+    for (auto *ptr : external) {
         auto &l = *ptr;
         SimbricksBaseIfParams p;
         SimbricksBaseIfDefaultParams(&p);
@@ -212,7 +281,7 @@ Fabric::init()
     // the original port/handshake order, and do not change virtual time.
     if (parallelStart) {
         const auto start = Clock::now();
-        for (auto &ptr : links) {
+        for (auto *ptr : external) {
             auto &l = *ptr;
             if (l.listener)
                 continue;
@@ -228,8 +297,8 @@ Fabric::init()
     }
     fatal_if(SimBricksBaseIfEstablish(handshakes.data(), handshakes.size()),
              "%s: fabric handshake failed", name());
-    for (unsigned i = 0; i < links.size(); ++i) {
-        auto &l = *links[i];
+    for (unsigned i = 0; i < external.size(); ++i) {
+        auto &l = *external[i];
         const auto &intro = l.incoming;
         fatal_if(handshakes[i].rx_intro_len != sizeof(Intro) ||
                  intro.magic != Magic || intro.version != wireVersion ||
@@ -264,7 +333,7 @@ Fabric::startup()
     origin = curTick();
     started = true;
     if (sync) schedule(syncEvent, curTick());
-    schedule(gateEvent, curTick());
+    if (!grouped || members.front() == this) schedule(gateEvent, curTick());
     if (!stopFile.empty()) schedule(stopEvent, curTick() + 1000000);
 }
 
@@ -308,7 +377,10 @@ Fabric::sendReserved(unsigned index, const Message &message)
         l.packQueue.push_back({message, curTick()});
         l.peakPackQueue = std::max<uint64_t>(l.peakPackQueue, l.packQueue.size());
         trace("pack_enqueue", index, message);
-        wakeFlits();
+        if (!fast || !l.serializing || l.finish <= curTick()) {
+            l.revisit = curTick();
+            wakeFlits();
+        }
         return;
     }
     l.pending.push_back(message);
@@ -327,9 +399,15 @@ Fabric::wakeFlits()
 void
 Fabric::processFlits()
 {
+    const auto wall = wallNow();
+    if (profiling) ++flitCalls;
     Tick next = MaxTick;
     for (unsigned index = 0; index < links.size(); ++index) {
         auto &l = *links[index];
+        if (fast && l.revisit > curTick()) {
+            next = std::min(next, l.revisit);
+            continue;
+        }
         if (l.serializing) {
             if (l.finish > curTick()) {
                 next = std::min(next, l.finish);
@@ -341,7 +419,7 @@ Fabric::processFlits()
                 // wall timeout, as for the original semantic transport.
                 const auto start = Clock::now();
                 while (!sendFlit(index)) {
-                    pump(); flush();
+                    progressInputs(); flush();
                     fatal_if(expired(start, wallTimeoutMs),
                         "%s: packed output ring timeout", name());
                     std::this_thread::yield();
@@ -351,9 +429,13 @@ Fabric::processFlits()
             l.activeMessages.clear();
         }
         if (l.packQueue.empty() && !l.packer.hasPending()) continue;
-        std::vector<pbr::Transaction> available;
+        // Reuse scratch capacity, never a previous packer's state or payload.
+        std::vector<pbr::Transaction> scratch;
+        auto &available = fast ? l.decoded : scratch;
+        available.clear();
         available.reserve(l.packQueue.size());
         for (const auto &q : l.packQueue) available.push_back(pbr::decode(q.message));
+        if (profiling) ++previews;
         const auto policy = packPolicy == "critical" ? pbr::slot::Policy::Critical :
             packPolicy == "slot-aware" ? pbr::slot::Policy::SlotAware :
             pbr::slot::Policy::Fifo;
@@ -370,6 +452,7 @@ Fabric::processFlits()
             }
         }
         if (!packed.full && !l.packer.hasPending() && curTick() < deadline) {
+            l.revisit = deadline;
             next = std::min(next, deadline);
             continue;
         }
@@ -388,6 +471,7 @@ Fabric::processFlits()
         l.packer.commit(packed);
         l.serializing = true;
         l.finish = curTick() + flitLatency;
+        l.revisit = l.finish;
         traceFlit("flit_tx_start", index, l.activeFlit);
         next = std::min(next, l.finish);
     }
@@ -396,6 +480,23 @@ Fabric::processFlits()
         else schedule(flitEvent, next);
     }
     scheduleSync();
+    if (profiling) flitNs += wallNow() - wall;
+}
+
+void
+Fabric::deliver(Link &link, unsigned channel, const void *data, size_t bytes)
+{
+    const Tick when = now() + latency;
+    auto &queue = link.peer->incomingLocal;
+    queue.push_back({when, channel, {}});
+    if (data) {
+        auto *first = static_cast<const uint8_t *>(data);
+        queue.back().flit.assign(first, first + bytes);
+    }
+    // A local arrival may be earlier than every known external head.
+    auto *leader = members.front();
+    if (leader->gateEvent.scheduled() && leader->gateEvent.when() > origin + when)
+        leader->reschedule(leader->gateEvent, origin + when);
 }
 
 bool
@@ -406,8 +507,8 @@ Fabric::sendFlit(unsigned index)
     // agrees with timestamps and the normal flush path.
     flush();
     if (!l.pending.empty()) return false;
-    auto *out = SimbricksBaseIfOutAlloc(&l.interface, now());
-    if (!out) return false;
+    auto *out = l.peer ? nullptr : SimbricksBaseIfOutAlloc(&l.interface, now());
+    if (!l.peer && !out) return false;
     FlitWire wire{};
     setType(wire.base, PackedFlit);
     wire.base.timestamp = now() + latency;
@@ -430,11 +531,15 @@ Fabric::sendFlit(unsigned index)
             dst.headers[h] = headerWire(s.headers[h]);
         std::copy(s.raw.begin(), s.raw.end(), dst.raw);
     }
-    auto *dst = reinterpret_cast<volatile uint8_t *>(out);
-    const auto *src = reinterpret_cast<const uint8_t *>(&wire);
-    for (size_t b = 0; b < sizeof(wire); ++b)
-        if (b != offsetof(Message, own_type)) dst[b] = src[b];
-    SimbricksBaseIfOutSend(&l.interface, out, PackedFlit);
+    if (l.peer) {
+        deliver(l, 0, &wire, sizeof(wire));
+    } else {
+        auto *dst = reinterpret_cast<volatile uint8_t *>(out);
+        const auto *src = reinterpret_cast<const uint8_t *>(&wire);
+        for (size_t b = 0; b < sizeof(wire); ++b)
+            if (b != offsetof(Message, own_type)) dst[b] = src[b];
+        SimbricksBaseIfOutSend(&l.interface, out, PackedFlit);
+    }
     ++l.flitsSent;
     l.occupiedSlots += l.activeFlit.occupied;
     l.headerSlots += l.activeFlit.headerSlots;
@@ -447,7 +552,7 @@ Fabric::sendFlit(unsigned index)
         ++l.sent;
         trace("wire_send", index, m);
     }
-    if (sync) l.nextSync = SimbricksBaseIfOutNextSync(&l.interface);
+    if (sync && !l.peer) l.nextSync = SimbricksBaseIfOutNextSync(&l.interface);
     return true;
 }
 
@@ -491,7 +596,8 @@ Fabric::receiveFlit(unsigned index, volatile const void *input)
         }
         std::copy_n(s.raw, 16, target.raw.begin());
     }
-    auto restored = l.decoder.consume(flit);
+    std::vector<pbr::slot::Cell> cells;
+    auto restored = l.decoder.consume(flit, streamCells() ? &cells : nullptr);
     fatal_if(flit.occupied != occupied || flit.headerSlots != headerSlots ||
              flit.dataSlots + flit.trailerSlots != rawSlots ||
              flit.headers != headers ||
@@ -509,11 +615,18 @@ Fabric::receiveFlit(unsigned index, volatile const void *input)
                 !pbr::isBISnp(t);
         });
     }
+    for (const auto &cell : cells) {
+        Message m{};
+        if (!cell.index) m = pbr::encode(cell.header);
+        else std::copy(cell.raw.begin(), cell.raw.end(), m.data);
+        m.timestamp = wire.base.timestamp;
+        staged.push_back({index, l.arrival++, m, cell.context, cell.index});
+    }
     for (const auto &t : restored) {
         auto m = pbr::encode(t);
         m.timestamp = wire.base.timestamp;
         ++l.received;
-        staged.push_back({index, l.arrival++, m});
+        if (!streamCells()) staged.push_back({index, l.arrival++, m});
         trace("wire_recv", index, m);
     }
 }
@@ -522,7 +635,7 @@ void
 Fabric::traceFlit(const std::string &event, unsigned index,
                   const pbr::slot::Flit &flit)
 {
-    if (!traceStream) return;
+    if (!traceStream.is_open()) return;
     traceStream << "{\"event\":\"" << event << "\",\"tick\":" << curTick()
         << ",\"relative_tick\":" << relativeTick() << ",\"link\":" << index
         << ",\"flit_bytes\":256,\"occupied_slots\":" << flit.occupied
@@ -562,6 +675,11 @@ Fabric::releaseRx(unsigned index, unsigned channel)
     setType(credit, Credit);
     credit.context = 1;
     credit.flags = channel;
+    if (l.peer) {
+        deliver(l, channel);
+        ++l.creditSent;
+        return;
+    }
     l.pending.push_back(credit);
     flushBlocking();
     scheduleSync();
@@ -588,9 +706,33 @@ Fabric::flush()
             if (type(message) == Credit) ++l.creditSent;
             else { ++l.sent; trace("wire_send", i, message); }
             l.pending.pop_front();
-            if (sync) l.nextSync = SimbricksBaseIfOutNextSync(&l.interface);
+            if (sync && !l.peer) l.nextSync = SimbricksBaseIfOutNextSync(&l.interface);
             progress = true;
         }
+    }
+    return progress;
+}
+
+void
+Fabric::acceptCredit(unsigned index, unsigned channel)
+{
+    auto &l = *links[index];
+    fatal_if(channel >= creditPools || l.credits[channel] >= l.peerDepth,
+             "%s: invalid/duplicate data credit", name());
+    ++l.credits[channel];
+    ++l.creditReceived;
+    onCredit(index);
+}
+
+bool
+Fabric::progressInputs()
+{
+    if (!grouped) return pump();
+    bool progress = false;
+    for (auto *f : members) {
+        progress |= f->pump();
+        progress |= f->flush();
+        progress |= f->publishSync();
     }
     return progress;
 }
@@ -603,7 +745,26 @@ Fabric::pump()
     // Fair: consume at most a bounded ringful from one input per pass.
     for (unsigned i = 0; i < links.size(); ++i) {
         auto &l = *links[i];
+        if (l.peer) {
+            auto &q = l.incomingLocal;
+            while (!q.empty() && q.front().when <= now()) {
+                const auto &d = q.front();
+                panic_if(d.when != now(), "%s: late local input", name());
+                if (d.flit.empty()) acceptCredit(i, d.channel);
+                else receiveFlit(i, d.flit.data());
+                q.pop_front();
+                progress = true;
+            }
+            continue;
+        }
+        // A previously observed future head cannot be consumed or overtaken.
+        // An empty ring alone never grants permission to advance.
+        if (fast && sync && SimbricksBaseIfInTimestamp(&l.interface) > now()) {
+            if (profiling) ++skipped;
+            continue;
+        }
         for (unsigned n = 0; n < ringEntries; ++n) {
+            if (profiling) ++polls;
             auto *in = SimbricksBaseIfInPoll(&l.interface, now());
             if (!in) break;
             const uint8_t ty = SimbricksBaseIfInType(&l.interface, in);
@@ -632,13 +793,8 @@ Fabric::pump()
             if (ty == SIMBRICKS_PROTO_MSG_TYPE_SYNC) {
                 ++l.syncReceived;
             } else if (ty == Credit) {
-                const unsigned channel = message.flags;
-                fatal_if(message.context != 1 || channel >= creditPools ||
-                         l.credits[channel] >= l.peerDepth,
-                         "%s: invalid/duplicate data credit", name());
-                ++l.credits[channel];
-                ++l.creditReceived;
-                onCredit(i);
+                fatal_if(message.context != 1, "%s: invalid credit", name());
+                acceptCredit(i, message.flags);
             } else {
                 const unsigned channel = messagePool(ty);
                 fatal_if(l.rxUsed[channel] >= depth,
@@ -682,7 +838,7 @@ Fabric::flushBlocking()
         bool pending = false;
         for (const auto &l : links) pending |= !l->pending.empty();
         if (!pending) return;
-        const bool progress = pump();
+        const bool progress = progressInputs();
         fatal_if(expired(start, wallTimeoutMs),
                  "%s: wall timeout waiting for output ring at tick %llu", name(),
                  (unsigned long long)curTick());
@@ -704,7 +860,10 @@ Fabric::dispatch()
             if (a.link != b.link) return a.link < b.link;
             return a.order < b.order;
         });
-        for (const auto &item : batch) onMessage(item.link, item.message);
+        for (const auto &item : batch) {
+            if (item.context) onCell(item.link, item.context, item.index, item.message);
+            else onMessage(item.link, item.message);
+        }
     }
     dispatching = false;
 }
@@ -714,7 +873,9 @@ Fabric::scheduleSync()
 {
     if (!sync || !started) return;
     Tick next = MaxTick;
-    for (const auto &l : links) next = std::min(next, l->nextSync + origin);
+    for (const auto &l : links)
+        if (!l->peer) next = std::min(next, l->nextSync + origin);
+    if (next == MaxTick) return;
     next = std::max(next, curTick());
     if (!syncEvent.scheduled()) schedule(syncEvent, next);
     else if (syncEvent.when() != next) reschedule(syncEvent, next);
@@ -723,6 +884,7 @@ Fabric::scheduleSync()
 void
 Fabric::processSync()
 {
+    const auto wall = wallNow();
     const auto start = Clock::now();
     for (;;) {
         flush();
@@ -730,21 +892,60 @@ Fabric::processSync()
         bool due = false;
         for (const auto &l : links) due |= l->nextSync <= now();
         if (!due) break;
-        const bool progress = pump();
+        const bool progress = progressInputs();
         fatal_if(expired(start, wallTimeoutMs), "%s: SYNC ring wall timeout", name());
         if (!progress) std::this_thread::yield();
     }
     scheduleSync();
+    if (profiling) syncNs += wallNow() - wall;
+}
+
+void
+Fabric::partitionGate()
+{
+    // Never wait inside a single member's gate. A time step is safe only
+    // after *all* boundary heads are in the future and local inputs drained.
+    const auto start = Clock::now();
+    const auto wall = wallNow();
+    ++gateCount;
+    Tick next;
+    for (;;) {
+        const bool progress = progressInputs();
+        next = MaxTick;
+        for (auto *f : members) {
+            for (auto &l : f->links) {
+                if (!l->peer)
+                    next = std::min<Tick>(next, SimbricksBaseIfInTimestamp(&l->interface));
+                else if (!l->incomingLocal.empty())
+                    next = std::min(next, l->incomingLocal.front().when);
+            }
+        }
+        if (next > now()) break;
+        fatal_if(expired(start, wallTimeoutMs), "%s: partition gate timeout", name());
+        if (!progress) gateYield();
+    }
+    panic_if(next == MaxTick || next > MaxTick - origin, "%s: no next gate", name());
+    schedule(gateEvent, origin + next);
+    if (profiling) gateNs += wallNow() - wall;
+    const auto before = wallNow();
+    for (auto *f : members) {
+        f->dispatch();
+        f->flushBlocking();
+        f->scheduleSync();
+    }
+    if (profiling) dispatchNs += wallNow() - before;
 }
 
 void
 Fabric::processGate()
 {
+    if (grouped) return partitionGate();
+    const auto wall = wallNow();
     ++gateCount;
     const auto start = Clock::now();
     Tick next = now() + interval;
     for (;;) {
-        const bool progress = pump();
+        const bool progress = progressInputs();
         flush();
         publishSync();
         if (!sync) break;
@@ -759,11 +960,14 @@ Fabric::processGate()
         fatal_if(expired(start, wallTimeoutMs),
                  "%s: waiting for peer permission timed out at tick %llu", name(),
                  (unsigned long long)curTick());
-        if (!progress) std::this_thread::yield();
+        if (!progress) gateYield();
     }
+    if (profiling) gateNs += wallNow() - wall;
+    const auto before = wallNow();
     dispatch();
     flushBlocking();
     scheduleSync();
+    if (profiling) dispatchNs += wallNow() - before;
     panic_if(next <= now() || next > MaxTick - origin,
              "%s: invalid next input gate", name());
     schedule(gateEvent, origin + next);
@@ -812,7 +1016,7 @@ Fabric::transportIdle() const
 {
     if (!staged.empty()) return false;
     for (const auto &l : links) {
-        if (!l->pending.empty() || !l->packQueue.empty() || l->serializing ||
+        if (!l->incomingLocal.empty() || !l->pending.empty() || !l->packQueue.empty() || l->serializing ||
             l->packer.hasPending() || !l->decoder.idle()) return false;
         for (unsigned c = 0; c < creditPools; ++c)
             if (l->rxUsed[c] || l->reserved[c] ||
@@ -848,7 +1052,11 @@ Fabric::checkStop()
 void
 Fabric::trace(const std::string &event, unsigned link, const Message &m, Tick aux)
 {
-    if (!traceStream) return;
+    if (profiling && (event == "host_accept" || event == "host_complete")) {
+        marks.push_back({now(), m.transaction, wallNow(), gateNs, yieldNs,
+                         syncNs, flitNs, dispatchNs, event == "host_accept"});
+    }
+    if (!traceStream.is_open()) return;
     traceStream << "{\"event\":\"" << event << "\",\"tick\":" << curTick()
         << ",\"relative_tick\":" << relativeTick()
         << ",\"link\":" << link << ",\"txn\":" << m.transaction
@@ -874,10 +1082,34 @@ Fabric::trace(const std::string &event, unsigned link, const Message &m, Tick au
 }
 
 std::string
+Fabric::profileJson() const
+{
+    std::ostringstream out;
+    out << "{\"gate_ns\":" << gateNs << ",\"yield_ns\":" << yieldNs
+        << ",\"sync_ns\":" << syncNs << ",\"flit_ns\":" << flitNs
+        << ",\"dispatch_ns\":" << dispatchNs << ",\"polls\":" << polls
+        << ",\"skipped_inputs\":" << skipped << ",\"yields\":" << retries
+        << ",\"flit_callbacks\":" << flitCalls << ",\"previews\":" << previews
+        << ",\"marks\":[";
+    bool comma = false;
+    for (const auto &m : marks) {
+        if (comma) out << ',';
+        comma = true;
+        out << '[' << m.tick << ',' << m.tag << ',' << m.begin << ',' << m.wall
+            << ',' << m.gate << ',' << m.yield << ',' << m.sync << ',' << m.flit
+            << ',' << m.dispatch << ']';
+    }
+    out << "]}";
+    return out.str();
+}
+
+std::string
 Fabric::transportJson() const
 {
     std::ostringstream out;
-    out << "{\"sync\":" << (sync ? "true" : "false")
+    out << '{';
+    if (profiling) out << "\"profile\":" << profileJson() << ',';
+    out << "\"sync\":" << (sync ? "true" : "false")
         << ",\"origin_tick\":" << origin
         << ",\"relative_tick\":" << relativeTick()
         << ",\"protocol_version\":" << wireVersion

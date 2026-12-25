@@ -13,6 +13,12 @@ struct Shared {
     _Alignas(64) _Atomic uint64_t ack;
     unsigned char pad1[56];
     _Alignas(64) uint64_t data[8];
+    _Alignas(64) _Atomic uint64_t pair[2];
+    _Alignas(64) _Atomic uint64_t ready;
+    _Alignas(64) _Atomic uint64_t done;
+    _Alignas(64) _Atomic uint64_t race[2];
+    _Alignas(64) _Atomic uint64_t a_ready;
+    _Alignas(64) _Atomic uint64_t b_ready;
 };
 static uint64_t value(unsigned r,unsigned i) {
     return UINT64_C(0xcafe123456780000) ^ ((uint64_t)r<<32) ^
@@ -40,6 +46,30 @@ int main(int argc,char **argv) {
     for (unsigned i=0;i<128;i++) if (private[i]) return 3;
     for (unsigned i=0;i<128;i++) private[i]=value(host+100,i);
     flush_private(private);
+    // Both hosts read the same clean line before A writes one word. B must
+    // lose its S copy, then preserve A's word when writing the other half.
+    if (atomic_load(&s->pair[0])) return 8;
+    if (host) {
+        atomic_store_explicit(&s->ready,1,memory_order_release);
+        if (wait_word(&s->pair[0],11)) return 9;
+        atomic_store_explicit(&s->pair[1],22,memory_order_release);
+        atomic_store_explicit(&s->done,1,memory_order_release);
+    } else {
+        if (wait_word(&s->ready,1)) return 10;
+        atomic_store_explicit(&s->pair[0],11,memory_order_release);
+        if (wait_word(&s->done,1) || atomic_load(&s->pair[0])!=11 ||
+            atomic_load(&s->pair[1])!=22) return 11;
+    }
+    // Both caches start with a clean copy. Race two ordinary stores to
+    // different words on one line; neither store may erase the other word.
+    if (atomic_load(&s->race[host])) return 12;
+    _Atomic uint64_t *mine=host ? &s->b_ready : &s->a_ready;
+    _Atomic uint64_t *peer=host ? &s->a_ready : &s->b_ready;
+    atomic_store_explicit(mine,1,memory_order_release);
+    if (wait_word(peer,1)) return 13;
+    atomic_store_explicit(&s->race[host],100+host,memory_order_release);
+    if (wait_word(&s->race[1-host],101-host) ||
+        atomic_load(&s->race[host])!=100+host) return 14;
     for (unsigned r=1;r<=rounds;r++) {
         if (host==0) {
             for (unsigned i=0;i<8;i++) s->data[i]=value(r,i);

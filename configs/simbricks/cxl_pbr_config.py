@@ -164,7 +164,11 @@ def normalize_topology(source):
         kind = raw.get("kind")
         node = {"id": name, "kind": kind}
         if kind == "host":
-            _keys(raw, ("id", "kind", "pid", "host_id", "windows"), name)
+            _keys(raw, ("id", "kind", "pid", "host_id", "windows", "permission_policy"), name)
+            if "permission_policy" in raw:
+                if raw["permission_policy"] not in ("eager-x", "shared-first"):
+                    raise ValueError(f"{name}: invalid permission_policy")
+                node["permission_policy"] = raw["permission_policy"]
             node["pid"] = _pid(_required(raw, "pid", name), name + ".pid")
             node["host_id"] = quantity(raw.get("host_id", len(host_ids)), name + ".host_id")
             if node["host_id"] >= 1 << 32:
@@ -192,8 +196,8 @@ def normalize_topology(source):
                 spec = raw["crossbar"]
                 _keys(spec, ("mode", "cycle_ps", "beat_bytes", "depth", "execution"), name + ".crossbar")
                 mode = _required(spec, "mode", name + ".crossbar")
-                if mode not in ("fifo", "voq"):
-                    raise ValueError(f"{name}: crossbar mode must be fifo or voq")
+                if mode not in ("fifo", "voq", "cell-voq"):
+                    raise ValueError(f"{name}: crossbar mode must be fifo, voq or cell-voq")
                 execution = spec.get("execution", "cycle")
                 if execution not in ("cycle", "event", "sparse"):
                     raise ValueError(f"{name}: invalid crossbar execution")
@@ -205,6 +209,9 @@ def normalize_topology(source):
                     if not 1 <= value <= maximum:
                         raise ValueError(f"{name}: invalid crossbar {key}")
                     xbar[key] = value
+                if mode == "cell-voq" and (transport["slot_mode"] != "packed" or
+                        xbar["beat_bytes"] != 16 or execution != "cycle"):
+                    raise ValueError(f"{name}: cell-voq requires packed, 16B cells and cycle execution")
                 node["crossbar"] = xbar
             node["ports"], port_names = [], set()
             for port in _array(_required(raw, "ports", name), name + ".ports"):
@@ -579,6 +586,7 @@ def compile_topology(source, channel_dir, *, queue_depth=None, ring_entries=None
             params.update(host_pid=node["pid"], base_address=lo, size=f"{hi-lo}B",
                           ranges=[f'{w["base"]},{w["size"]}' for w in node["windows"]])
             if any(w.get("coherent", False) for w in node["windows"]):
+                params["permission_policy"] = node.get("permission_policy", "eager-x")
                 params["coherent_ranges"] = [f'{w["base"]},{w["size"]}' for w in node["windows"] if w.get("coherent", False)]
             endpoint = name + ".link"
             link = endpoint_links[endpoint]

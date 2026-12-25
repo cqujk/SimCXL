@@ -38,6 +38,14 @@ class Fabric : public SimObject
     {
         std::string socket, shmPath;
         bool listener;
+        // Only static switch partitions use local, timestamped FIFO delivery.
+        struct Delivery {
+            Tick when;
+            unsigned channel;
+            std::vector<uint8_t> flit; // empty for a credit return
+        };
+        Link *peer = nullptr;
+        std::deque<Delivery> incomingLocal;
         uint32_t role, peerRole;
         SimbricksBaseIf interface{};
         SimbricksBaseIfSHMPool pool{};
@@ -54,6 +62,8 @@ class Fabric : public SimObject
         std::deque<Message> pending;
         struct Queued { Message message; Tick enqueued; };
         std::deque<Queued> packQueue;
+        std::vector<pbr::Transaction> decoded;
+        Tick revisit = 0;
         pbr::slot::Packer packer;
         pbr::slot::Decoder decoder;
         pbr::slot::Flit activeFlit;
@@ -65,10 +75,29 @@ class Fabric : public SimObject
         uint64_t packedMessages = 0, carryFlits = 0, packingWait = 0;
         bool initialized = false;
     };
-    struct Staged { unsigned link; uint64_t order; Message message; };
+    struct Staged {
+        unsigned link;
+        uint64_t order;
+        Message message;
+        uint64_t context = 0;
+        unsigned index = 0;
+    };
     const Tick latency, interval;
     const unsigned depth, ringEntries;
-    const bool sync, parallelStart;
+    const bool sync, parallelStart, profiling, fast, grouped;
+    // One explicit switch partition per process, no shared state across runs.
+    static std::vector<Fabric *> members;
+    void partitionGate();
+    void deliver(Link &, unsigned, const void * = nullptr, size_t = 0);
+    void acceptCredit(unsigned, unsigned);
+    bool progressInputs();
+    struct Mark { Tick tick; uint64_t tag, wall, gate, yield, sync, flit, dispatch; bool begin; };
+    std::vector<Mark> marks;
+    uint64_t gateNs = 0, yieldNs = 0, syncNs = 0, flitNs = 0, dispatchNs = 0;
+    uint64_t polls = 0, skipped = 0, retries = 0, flitCalls = 0, previews = 0;
+    uint64_t wallNow() const;
+    void gateYield();
+    std::string profileJson() const;
     const unsigned wireVersion, creditPools;
     const std::string stopFile;
     const uint64_t wallTimeoutMs;
@@ -106,12 +135,16 @@ class Fabric : public SimObject
            unsigned queue_depth, unsigned ring_entries, bool sync,
            const std::string &trace_path, const std::string &stop_file,
            Tick wall_timeout_ms, unsigned protocol_version = 1,
-           bool parallel_start = false);
+           bool parallel_start = false, bool profile = false,
+           bool fast_transport = false, bool partition = false);
     unsigned addLink(const std::string &socket, const std::string &shm,
                      bool listen, uint32_t localRole, uint32_t peerRole);
     void configureFlits(const std::string &mode, Tick duration,
                         Tick timeout, const std::string &policy,
                         const std::string &dispatch = "slot-order");
+    virtual bool streamCells() const { return false; }
+    virtual void onCell(unsigned, uint64_t, unsigned, const Message &)
+    { throw std::logic_error("cell dispatch to a message endpoint"); }
     virtual void onMessage(unsigned link, const Message &) = 0;
     virtual void onCredit(unsigned link) {}
     virtual bool modelIdle() const = 0;

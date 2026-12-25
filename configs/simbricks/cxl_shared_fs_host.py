@@ -122,6 +122,7 @@ options = SimpleNamespace(
     cxl_base=windows[0]['base'],
     cxl_size=f"{sum(w['size'] for w in windows)}B",
     fabric_protocol='pbr', coherent_direct=True,
+    permission_policy=parameters.get('permission_policy', 'eager-x'),
     coherent_ranges=parameters['coherent_ranges'], defer_start=True,
     host_id=host_id, host_pid=parameters['host_pid'],
     socket=Path(parameters['socket']),sync=True,

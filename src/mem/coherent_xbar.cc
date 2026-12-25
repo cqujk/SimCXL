@@ -51,6 +51,7 @@
 #include "debug/AddrRanges.hh"
 #include "debug/CoherentXBar.hh"
 #include "sim/system.hh"
+#include "mem/outer_permission.hh"
 
 namespace gem5
 {
@@ -1119,7 +1120,9 @@ CoherentXBar::forwardPacket(const PacketPtr pkt)
     if (pkt->isClean()) {
         return !isDestination(pkt);
     }
-    return pkt->isRead() || pkt->isWrite() || !pointOfCoherency;
+    return pkt->isRead() || pkt->isWrite() || !pointOfCoherency ||
+        ((pkt->isUpgrade() || pkt->cmd == MemCmd::InvalidateReq) &&
+         OuterPermission::needsGrant(system, pkt->getAddr()));
 }
 
 

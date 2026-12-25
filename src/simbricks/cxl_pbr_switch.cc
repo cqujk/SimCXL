@@ -64,7 +64,8 @@ StaticPbrSwitch::Output::Output(StaticPbrSwitch &owner, unsigned index,
 StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     : Fabric(p, p.link_latency, p.sync_interval, p.queue_depth,
              p.ring_entries, p.sync, p.trace_path, p.stop_file,
-             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start),
+             p.wall_timeout_ms, pbr::WireVersion, p.parallel_start,
+             p.profile_transport, p.fast_transport, p.partition_member),
       routeLatency(p.route_latency),
       sendLatency(p.flit_mode == "packed" ? 0 : p.send_latency),
       xbarMode(p.xbar_mode), xbarExecution(p.xbar_execution),
@@ -81,7 +82,12 @@ StaticPbrSwitch::StaticPbrSwitch(const CXLStaticPbrSwitchParams &p)
     fatal_if(count > std::numeric_limits<unsigned>::max() / CreditClasses,
              "%s: too many ports", name());
 
-    if (xbarMode != "off") {
+    if (xbarMode == "cell-voq") {
+        fatal_if(p.flit_mode != "packed" || p.xbar_bytes != 16 || !xbarCycle ||
+                 !p.xbar_depth || xbarExecution != "cycle",
+                 "%s: cell-voq requires packed, 16B, positive cycle/depth and cycle engine", name());
+        cells = std::make_unique<pbr::CellCrossbar>(count, p.xbar_depth, p.queue_depth);
+    } else if (xbarMode != "off") {
         fatal_if((xbarMode != "fifo" && xbarMode != "voq") || !xbarCycle ||
                  !p.xbar_depth || !p.xbar_bytes || p.xbar_bytes > 256,
                  "%s: invalid crossbar configuration", name());
@@ -292,6 +298,15 @@ StaticPbrSwitch::queue(unsigned output, unsigned ingress,
     const unsigned channel = pbr::creditChannel(message);
     panic_if(channel >= CreditClasses || inputChannel >= CreditClasses,
              "%s: unsupported PBR credit class", name());
+    if (cells) {
+        const Tick ready = curTick() + routeLatency;
+        const auto cycle = std::max<uint64_t>(earliestCellCycle,
+            ready / xbarCycle + (ready % xbarCycle != 0));
+        cells->header(ingress, output, inputChannel, routingContext, message,
+                      routingSlots, cycle);
+        wakeCrossbar(cycle * xbarCycle);
+        return;
+    }
     if (xbar) {
         const Tick ready = curTick() + routeLatency;
         const Tick cycle = ready / xbarCycle + (ready % xbarCycle != 0);
@@ -315,6 +330,24 @@ StaticPbrSwitch::wakeCrossbar(Tick when)
 void
 StaticPbrSwitch::processCrossbar()
 {
+    if (cells) {
+        const auto cycle = curTick() / xbarCycle;
+        earliestCellCycle = cycle + 1;
+        const auto next = cells->step(cycle,
+            [this](const auto &t, unsigned index) {
+                trace("cell_move", t.output, pbr::encode(t.message),
+                      (uint64_t(t.input) << 48) | (t.context << 3) | index);
+            },
+            [this](const auto &t) {
+                const auto m = pbr::encode(t.message);
+                trace("xbar_finish", t.output, m, t.input);
+                releaseRx(t.input, t.rxClass);
+                enqueueOutput(t.output, t.txClass, {m, t.input, t.rxClass,
+                              curTick(), pbr::isRequest(t.message)});
+            });
+        if (next != pbr::CellCrossbar::Never) wakeCrossbar(next * xbarCycle);
+        return;
+    }
     using Transfer = pbr::Crossbar::Transfer;
     const auto next = xbar->step(curTick() / xbarCycle,
         [this](const Transfer &t) {
@@ -344,6 +377,23 @@ StaticPbrSwitch::enqueueOutput(unsigned output, unsigned channel,
         queued += input.size();
     ports[output].peakQueued = std::max(ports[output].peakQueued, queued);
     wakeOutput(output);
+}
+
+void
+StaticPbrSwitch::onCell(unsigned link, uint64_t context, unsigned index,
+                        const Message &wire)
+{
+    if (!index) {
+        routingContext = context;
+        routingSlots = 1 + pbr::slot::payloadSlots(pbr::decode(wire));
+        onMessage(link, wire); // one routing decision, even across FLITs
+        routingContext = 0;
+    } else {
+        const auto cycle = std::max<uint64_t>(earliestCellCycle,
+            curTick() / xbarCycle + (curTick() % xbarCycle != 0));
+        cells->data(link, context, index, wire.data, cycle);
+        wakeCrossbar(cycle * xbarCycle);
+    }
 }
 
 void
@@ -473,7 +523,7 @@ StaticPbrSwitch::processOutput(unsigned output)
         sendReserved(output, candidate.message);
         trace(candidate.request ? "switch_request_send" : "switch_response_send",
               output, candidate.message, candidate.ingress);
-        if (!xbar)
+        if (!xbar && !cells)
             releaseRx(candidate.ingress, candidate.inputChannel);
         ++ports[output].sent;
         candidate.request ? ++ports[output].requestFlits :
@@ -511,7 +561,10 @@ StaticPbrSwitch::processOutput(unsigned output)
     }
     port.active = port.inputs[winner].front();
     port.inputs[winner].pop_front();
-    if (xbar) {
+    if (cells) {
+        cells->release(output, winner % CreditClasses);
+        if (cells->pending()) wakeCrossbar((curTick() / xbarCycle + 1) * xbarCycle);
+    } else if (xbar) {
         // Egress admission follows the clock edge; freed slots can be
         // reallocated on the next edge, not a second grant this cycle.
         xbar->release(output, winner % CreditClasses);
@@ -535,7 +588,8 @@ StaticPbrSwitch::onCredit(unsigned link)
 bool
 StaticPbrSwitch::modelIdle() const
 {
-    if (inflight || xbarEvent.scheduled() || (xbar && !xbar->idle()))
+    if (inflight || xbarEvent.scheduled() || (xbar && !xbar->idle()) ||
+        (cells && !cells->idle()))
         return false;
     for (const auto &output : outputs) {
         if (output->busy || output->event.scheduled())
@@ -556,7 +610,19 @@ StaticPbrSwitch::result() const
             queued += input.size();
     std::ostringstream out;
     out << "{";
-    if (xbar) {
+    if (cells) {
+        const auto &s = cells->stats;
+        out << "\"crossbar\":{\"mode\":\"cell-voq\",\"execution\":\"cycle\""
+            << ",\"cycle_ticks\":" << xbarCycle << ",\"cell_bytes\":16"
+            << ",\"events\":" << s.events << ",\"grants\":" << s.beats
+            << ",\"beats\":" << s.beats << ",\"completions\":" << s.completions
+            << ",\"early_headers\":" << s.earlyHeaders
+            << ",\"capacity_cells\":" << cells->capacityCells()
+            << ",\"peak_cells\":" << s.peakCells << ",\"peak_contexts\":" << s.peakContexts
+            << ",\"peak_voq\":" << s.peakVoq << ",\"peak_parallel\":" << s.peakParallel
+            << ",\"peak_buffered_per_class\":" << s.peakEgress
+            << ",\"input_conflicts\":" << s.conflicts << ",\"buffer_blocks\":" << s.blocked << "},";
+    } else if (xbar) {
         const auto &s = xbar->stats;
         out << "\"crossbar\":{\"mode\":\"" << xbarMode << "\""
             << ",\"execution\":\"" << xbarExecution << "\""

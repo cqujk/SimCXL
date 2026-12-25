@@ -13,6 +13,7 @@
 #include "params/CXLStaticPbrSwitch.hh"
 #include "sim/eventq.hh"
 #include "simbricks/cxl_crossbar.hh"
+#include "simbricks/cxl_cell_crossbar.hh"
 #include "simbricks/cxl_transport.hh"
 
 namespace gem5::simbricks::cxl
@@ -80,6 +81,11 @@ class StaticPbrSwitch : public Fabric
     const std::string xbarMode, xbarExecution;
     const Tick xbarCycle;
     std::unique_ptr<pbr::Crossbar> xbar;
+    std::unique_ptr<pbr::CellCrossbar> cells;
+    uint64_t routingContext = 0, earliestCellCycle = 0;
+    unsigned routingSlots = 0;
+    bool streamCells() const override { return bool(cells); }
+    void onCell(unsigned, uint64_t, unsigned, const Message &) override;
     EventFunctionWrapper xbarEvent;
     std::vector<PortInfo> ports;
     std::vector<Decoder> decoders;

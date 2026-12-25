@@ -25,6 +25,10 @@ parser.add_argument("--start-file", type=Path, required=True)
 parser.add_argument("--trace", action="store_true")
 parser.add_argument("--snapshot", type=Path, required=True)
 parser.add_argument("--node", required=True)
+parser.add_argument("--switch-peer", action="append", default=[])
+parser.add_argument("--parallel-start", action="store_true")
+parser.add_argument("--fast-transport", action="store_true")
+parser.add_argument("--profile-transport", action="store_true")
 parser.add_argument("--transactions", type=int, default=16)
 parser.add_argument("--access-size", type=int, choices=(1, 2, 4, 8, 16, 32, 64), default=64)
 parser.add_argument("--stop-tick", type=int, default=50000000)
@@ -82,7 +86,8 @@ common = dict(
     rx_dispatch=transport.get("rx_dispatch", "slot-order"),
     queue_depth=transport["queue_depth"],
     ring_entries=transport["ring_entries"],
-    sync=True,
+    sync=True, parallel_start=args.parallel_start,
+    fast_transport=args.fast_transport, profile_transport=args.profile_transport,
     trace_path=str(output / "fabric.jsonl") if args.trace else "",
     wall_timeout_ms=transport["wall_timeout_ms"],
 )
@@ -90,6 +95,10 @@ system = System(mem_mode="timing", cache_line_size=64, workload=StubWorkload())
 system.voltage_domain = VoltageDomain(voltage="1V")
 system.clk_domain = SrcClockDomain(clock="1GHz", voltage_domain=system.voltage_domain)
 native = None
+partition = {}
+if args.switch_peer and (not args.parallel_start or args.flit_mode != 'packed' or
+                         node['kind'] != 'switch' or snapshot['features']['sharing']):
+    parser.error('partitions require static private switches, packed FLITs and parallel start')
 if node["kind"] == "host":
     system.mem_ranges = [AddrRange(w["base"], size=w["size"]) for w in node["windows"]]
     system.fabric = CXLPbrHostAdapter(
@@ -115,9 +124,17 @@ if node["kind"] == "host":
     system.tester.port = system.fabric.port
 elif node["kind"] == "switch":
     system.mem_ranges = []
-    system.fabric = CXLStaticPbrSwitch(
-        **node["params"], route_latency=f'{transport["route_latency_ps"]}ps', **common
-    )
+    for index, name in enumerate([args.node] + args.switch_peer):
+        member = snapshot['nodes'][name]
+        if name in partition or member['kind'] != 'switch':
+            parser.error('duplicate or non-switch partition member')
+        directory = output.parent / name if index else output
+        directory.mkdir(exist_ok=True)
+        config = dict(common, trace_path=str(directory / 'fabric.jsonl') if args.trace else '')
+        fabric = CXLStaticPbrSwitch(**member['params'], partition_member=bool(args.switch_peer),
+            route_latency=f'{transport["route_latency_ps"]}ps', **config)
+        setattr(system, 'fabric' if not index else f'peer{index}', fabric)
+        partition[name] = fabric
 else:
     backend = node["backend"]
     system.mem_ranges = [AddrRange(backend["backend_base"], size=backend["capacity_bytes"])]
@@ -154,6 +171,8 @@ result = {"performance":dict(simulation_begin_ns=wall_begin_ns, simulation_end_n
               simulation_wall_s=(wall_end_ns-wall_begin_ns)/1e9,
               simulation_user_s=usage_after.ru_utime-usage_before.ru_utime,
               simulation_system_s=usage_after.ru_stime-usage_before.ru_stime,
+              voluntary_switches=usage_after.ru_nvcsw-usage_before.ru_nvcsw,
+              involuntary_switches=usage_after.ru_nivcsw-usage_before.ru_nivcsw,
               process_max_rss_kib=usage_after.ru_maxrss), "node": args.node, "kind": node["kind"], "stop_tick": stop_tick,
           "cause": cause, "queue_depth": transport["queue_depth"],
           "ring_entries": transport["ring_entries"],
@@ -167,6 +186,10 @@ if native is not None:
     m5.stats.dump()
     result["native_backend"] = native.result()
     result["drain_end_tick"] = int(m5.curTick())
+for name, fabric in partition.items():
+    if name != args.node:
+        peer = dict(result, node=name, process_owner=args.node, model=json.loads(fabric.result()))
+        (output.parent / name / 'result.json').write_text(json.dumps(peer, sort_keys=True) + '\n')
 result["model"] = json.loads(system.fabric.result())
 (output / "result.json").write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 print(PREFIX + json.dumps(result, sort_keys=True), flush=True)
